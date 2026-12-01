@@ -1,5 +1,6 @@
 import React from 'react';
 import { WIDGET_TYPES, WIDGET_CONFIG } from '../config/widgetConfig';
+import { formatDateKey } from './dateUtils';
 
 export const formatCalendarData = (data) => {
   let text = '';
@@ -20,9 +21,48 @@ export const formatCalendarData = (data) => {
         month: 'short', 
         day: 'numeric' 
       })} - ${emoji}\n`;
+      if (markedDates[dateKey].note) {
+        text += `     Note: ${markedDates[dateKey].note.replace(/\n/g, '\n     ')}\n`;
+      }
     });
   }
   return text;
+};
+
+export const formatHabitTrackerData = (data) => {
+  const habits = data.habits || [];
+  if (habits.length === 0) return 'No habits set yet.\n';
+  return habits.map(habit => {
+    const dates = habit.completedDates || [];
+    return `Habit: ${habit.name}\nWeekly target: ${habit.weeklyTarget} days\nCheck-ins: ${dates.length}\nDates: ${dates.join(', ') || 'none'}\n`;
+  }).join('\n');
+};
+
+export const formatProjectMilestonesData = (data) => {
+  const projects = data.projects || [];
+  if (projects.length === 0) return 'No projects set yet.\n';
+  return projects.map(project => {
+    const milestones = project.milestones || [];
+    const lines = [`Project: ${project.name}`, `Progress: ${milestones.filter(item => item.completed).length}/${milestones.length} milestones complete`];
+    if (milestones.length === 0) lines.push('No milestones yet.');
+    milestones.forEach(milestone => {
+      const status = milestone.completed ? 'Complete' : 'In Progress';
+      const dueDate = milestone.dueDate ? `, due ${formatDateKey(milestone.dueDate)}` : '';
+      const completedDate = milestone.completedAt ? `, completed ${new Date(milestone.completedAt).toLocaleDateString()}` : '';
+      lines.push(`  - ${milestone.title}: ${status}${dueDate}${completedDate}`);
+    });
+    return lines.join('\n');
+  }).join('\n\n');
+};
+
+export const formatMoodTrackerData = (data) => {
+  const entries = [...(data.entries || [])].sort((left, right) => left.date.localeCompare(right.date));
+  if (entries.length === 0) return 'No mood check-ins yet.\n';
+  return entries.map(entry => {
+    const lines = [`${formatDateKey(entry.date)}: ${entry.mood}, energy ${entry.energy}/5`];
+    if (entry.note) lines.push(`  Note: ${entry.note.replace(/\n/g, '\n  ')}`);
+    return lines.join('\n');
+  }).join('\n\n');
 };
 
 export const formatGoalsData = (data) => {
@@ -34,10 +74,20 @@ export const formatGoalsData = (data) => {
   } else {
     text += `Total goals: ${goals.length}\n\n`;
     goals.forEach((goal, index) => {
-      const progress = Math.round((goal.current / goal.target) * 100);
+      const progress = Number(goal.target) > 0
+        ? Math.round((Number(goal.current) / Number(goal.target)) * 100)
+        : 0;
+      const isComplete = Number(goal.target) > 0 && Number(goal.current) >= Number(goal.target);
       text += `  ${index + 1}. ${goal.name}\n`;
       text += `     Progress: ${goal.current}/${goal.target} (${progress}%)\n`;
-      text += `     Status: ${progress >= 100 ? '✓ Complete' : '○ In Progress'}\n\n`;
+      text += `     Status: ${isComplete ? '✓ Complete' : '○ In Progress'}\n`;
+      if (isComplete) {
+        const completionDate = goal.completedAt
+          ? new Date(goal.completedAt).toLocaleDateString()
+          : 'not recorded';
+        text += `     Completed: ${completionDate}\n`;
+      }
+      text += '\n';
     });
   }
   return text;
@@ -132,53 +182,68 @@ export const generateReadableExport = (allData) => {
   text += '='.repeat(60) + '\n\n';
 
   const categoriesData = allData['categories'];
-  const categories = categoriesData ? JSON.parse(categoriesData) : ['personal', 'work', 'health'];
+  const storedCategories = categoriesData ? JSON.parse(categoriesData) : ['personal', 'work', 'health'];
+  const categories = storedCategories.map(category => typeof category === 'string'
+    ? { id: category, name: category, subcategories: [] }
+    : { ...category, subcategories: category.subcategories || [] });
   
   const theme = allData['theme'] || 'light';
   text += `Theme: ${theme}\n\n`;
   
-  categories.forEach(category => {
-    const widgetsKey = `widgets_${category}`;
+  const writeCategory = (category, parentName = '') => {
+    const widgetsKey = `widgets_${category.id}`;
     const widgetsData = allData[widgetsKey];
-    
-    if (!widgetsData) return;
-    
-    const widgets = JSON.parse(widgetsData);
-    
-    text += '='.repeat(60) + '\n';
-    text += `CATEGORY: ${category.toUpperCase()}\n`;
-    text += '='.repeat(60) + '\n\n';
-    
-    widgets.forEach(widget => {
-      text += '-'.repeat(50) + '\n';
-      text += `Widget: ${WIDGET_CONFIG[widget.type]?.label || widget.type}\n`;
-      text += '-'.repeat(50) + '\n';
-      
-      switch(widget.type) {
-        case 'calendar':
-          text += formatCalendarData(widget.data);
-          break;
-        case 'goal_monitor':
-          text += formatGoalsData(widget.data);
-          break;
-        case 'journal':
-          text += formatJournalData(widget.data);
-          break;
-        case 'checklist':
-          text += formatChecklistData(widget.data);
-          break;
-        case 'bookmarks':
-          text += formatBookmarksData(widget.data);
-          break;
-        case 'focus':
-          text += formatFocusData(widget.data);
-          break;
-      }
-      
-      text += '\n';
-    });
-  });
-  
+
+    if (widgetsData) {
+      const widgets = JSON.parse(widgetsData);
+      const categoryPath = parentName ? `${parentName} / ${category.name}` : category.name;
+      text += '='.repeat(60) + '\n';
+      text += `CATEGORY: ${categoryPath.toUpperCase()}\n`;
+      text += '='.repeat(60) + '\n\n';
+
+      widgets.forEach(widget => {
+        text += '-'.repeat(50) + '\n';
+        text += `Widget: ${WIDGET_CONFIG[widget.type]?.label || widget.type}\n`;
+        text += '-'.repeat(50) + '\n';
+
+        switch(widget.type) {
+          case 'calendar':
+            text += formatCalendarData(widget.data);
+            break;
+          case 'goal_monitor':
+            text += formatGoalsData(widget.data);
+            break;
+          case 'journal':
+            text += formatJournalData(widget.data);
+            break;
+          case 'checklist':
+            text += formatChecklistData(widget.data);
+            break;
+          case 'bookmarks':
+            text += formatBookmarksData(widget.data);
+            break;
+          case 'focus':
+            text += formatFocusData(widget.data);
+            break;
+          case WIDGET_TYPES.HABIT_TRACKER:
+            text += formatHabitTrackerData(widget.data);
+            break;
+          case WIDGET_TYPES.PROJECT_MILESTONES:
+            text += formatProjectMilestonesData(widget.data);
+            break;
+          case WIDGET_TYPES.MOOD_TRACKER:
+            text += formatMoodTrackerData(widget.data);
+            break;
+        }
+
+        text += '\n';
+      });
+    }
+
+    category.subcategories.forEach(subcategory => writeCategory(subcategory, category.name));
+  };
+
+  categories.forEach(category => writeCategory(category));
   text += '='.repeat(60) + '\n';
   text += 'END OF EXPORT\n';
   text += '='.repeat(60) + '\n';
@@ -200,6 +265,12 @@ export const initializeWidgetData = (type) => {
       return { links: [] };
     case WIDGET_TYPES.FOCUS:
       return { focus: '' };
+    case WIDGET_TYPES.HABIT_TRACKER:
+      return { habits: [] };
+    case WIDGET_TYPES.PROJECT_MILESTONES:
+      return { projects: [] };
+    case WIDGET_TYPES.MOOD_TRACKER:
+      return { entries: [] };
     default:
       return {};
   }

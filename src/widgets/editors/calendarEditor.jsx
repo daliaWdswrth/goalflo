@@ -8,6 +8,7 @@ export const CalendarEditor = ({ data, onUpdate, theme }) => {
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
   const [selectedDay, setSelectedDay] = useState(null);
   const [emojiInput, setEmojiInput] = useState('');
+  const [noteInput, setNoteInput] = useState('');
 
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
   const firstDay = new Date(currentYear, currentMonth, 1).getDay();
@@ -20,28 +21,35 @@ export const CalendarEditor = ({ data, onUpdate, theme }) => {
     const dayData = data.markedDates?.[dateKey];
     
     if (dayData) {
-      // If already marked, show emoji input
-      setSelectedDay({ day, dateKey, currentEmoji: dayData.emoji });
+      setSelectedDay({
+        day,
+        dateKey,
+        currentEmoji: dayData.emoji || '',
+        currentNote: dayData.note || '',
+        wasMarked: true
+      });
       setEmojiInput(dayData.emoji || '');
+      setNoteInput(dayData.note || '');
     } else {
-      // Mark the day
       const newMarked = { ...data.markedDates };
       newMarked[dateKey] = { emoji: '' };
       onUpdate({ ...data, markedDates: newMarked });
-      setSelectedDay({ day, dateKey, currentEmoji: '' });
+      setSelectedDay({ day, dateKey, currentEmoji: '', currentNote: '', wasMarked: false });
       setEmojiInput('');
+      setNoteInput('');
     }
   };
 
   const saveEmoji = () => {
     if (selectedDay) {
       const newMarked = { ...data.markedDates };
-      // Only keep first character and ensure it's preserved correctly
       const emoji = emojiInput.trim() ? emojiInput.trim().substring(0, 2) : '';
-      newMarked[selectedDay.dateKey] = { emoji };
+      const note = noteInput.trim();
+      newMarked[selectedDay.dateKey] = { emoji, ...(note ? { note } : {}) };
       onUpdate({ ...data, markedDates: newMarked });
       setSelectedDay(null);
       setEmojiInput('');
+      setNoteInput('');
     }
   };
 
@@ -52,19 +60,20 @@ export const CalendarEditor = ({ data, onUpdate, theme }) => {
       onUpdate({ ...data, markedDates: newMarked });
       setSelectedDay(null);
       setEmojiInput('');
+      setNoteInput('');
     }
   };
 
   const cancelSelection = () => {
     if (selectedDay) {
-      // If this was a newly created day (no emoji), remove it
-      if (!selectedDay.currentEmoji) {
+      if (!selectedDay.wasMarked) {
         const newMarked = { ...data.markedDates };
         delete newMarked[selectedDay.dateKey];
         onUpdate({ ...data, markedDates: newMarked });
       }
       setSelectedDay(null);
       setEmojiInput('');
+      setNoteInput('');
     }
   };
 
@@ -85,7 +94,9 @@ export const CalendarEditor = ({ data, onUpdate, theme }) => {
         key={day}
         onClick={() => toggleDate(day)}
         disabled={selectedDay && !isSelected}
+        aria-label={`${isMarked ? 'Edit' : 'Mark'} ${new Date(currentYear, currentMonth, day).toLocaleDateString()}${dayData?.note ? ' (has note)' : ''}`}
         className={`aspect-square rounded-lg flex items-center justify-center font-medium transition-all border-2 text-sm sm:text-base
+          relative
           ${isSelected 
             ? 'ring-4 ring-blue-500'
             : ''
@@ -103,6 +114,9 @@ export const CalendarEditor = ({ data, onUpdate, theme }) => {
           <span className="text-lg sm:text-xl">{dayData.emoji}</span>
         ) : (
           day
+        )}
+        {dayData?.note && (
+          <span className="absolute top-0 right-1 text-[10px] font-black" aria-hidden="true">•</span>
         )}
       </button>
     );
@@ -150,8 +164,15 @@ export const CalendarEditor = ({ data, onUpdate, theme }) => {
 
       {selectedDay && (
         <div className={`mb-4 p-4 rounded-xl border-2 ${theme === 'dark' ? 'bg-gray-800 border-gray-700' : 'bg-blue-50 border-blue-300'}`}>
-          <p className="font-bold mb-2">day {selectedDay.day} - add emoji</p>
-          <p className="text-sm text-gray-500 mb-3">add one emoji to represent how you felt/did</p>
+          <p className="font-bold mb-2">
+            {new Date(currentYear, currentMonth, selectedDay.day).toLocaleDateString('en-US', {
+              weekday: 'long',
+              month: 'long',
+              day: 'numeric',
+              year: 'numeric'
+            })}
+          </p>
+          <p className="text-sm text-gray-500 mb-3">add an emoji and an optional note</p>
           <div className="flex gap-2 mb-3">
             <input
               type="text"
@@ -164,12 +185,25 @@ export const CalendarEditor = ({ data, onUpdate, theme }) => {
               }`}
             />
           </div>
+          <textarea
+            value={noteInput}
+            onChange={event => setNoteInput(event.target.value)}
+            placeholder="what did you do that day?"
+            rows={3}
+            maxLength={1000}
+            className={`w-full px-4 py-2 rounded-lg border-2 resize-y mb-3 ${
+              theme === 'dark'
+                ? 'bg-gray-700 border-gray-600 text-white placeholder:text-gray-500'
+                : 'bg-white border-gray-300 placeholder:text-gray-400'
+            }`}
+            aria-label="Notes for selected date"
+          />
           <div className="flex gap-2">
             <button
               onClick={saveEmoji}
               className="flex-1 py-2 bg-blue-300 text-blue-900 rounded-lg border-2 border-blue-400 font-bold hover:bg-blue-400 transition-all"
             >
-              save
+              save day
             </button>
             <button
               onClick={removeDay}

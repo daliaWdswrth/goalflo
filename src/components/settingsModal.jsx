@@ -45,6 +45,29 @@ export const SettingsModal = ({
   // Developer Updates - Edit this section with new updates
   const developerUpdates = [
     {
+      date: "December 1, 2026",
+      version: "v1.3.0",
+      updates: [
+        "★ More ways to track everyday progress ★",
+        "✧ Added habits with weekly targets and streaks",
+        "✧ Added projects with dated milestones",
+        "✧ Added daily mood and energy check-ins with optional notes",
+        "✧ Calendar days can now include an optional note alongside an emoji"
+      ]
+    },
+    {
+      date: "December 1, 2026",
+      version: "v1.2.0",
+      updates: [
+        "★ A more flexible way to organize your goals ★",
+        "✧ Organize categories into major categories and subcategories, and promote or move them as your plans change",
+        "✧ Reorder categories with drag handles and compact move controls",
+        "✧ View progress on your dashboard and on each major category",
+        "✧ Completed goals now show their completion date in a collapsible list",
+        "✧ Collapse dashboard subcategories for a cleaner overview"
+      ]
+    },
+    {
       date: "January 11, 2025",
       version: "v1.1.0",
       updates: [
@@ -231,6 +254,9 @@ export const SettingsModal = ({
             )}
           </div>
         </div>
+        <p className={`mt-5 text-center text-xs ${theme === 'dark' ? 'text-gray-500' : 'text-gray-600'}`}>
+          © {new Date().getFullYear()} Goalflo. All rights reserved.
+        </p>
       </div>
     </div>
   );

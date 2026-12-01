@@ -28,6 +28,9 @@ export const CalendarPreview = ({ data, theme }) => {
         ) : (
           day
         )}
+        {dayData?.note && (
+          <span className="absolute top-0 right-1 text-[8px] font-black" aria-hidden="true">•</span>
+        )}
       </div>
     );
   }

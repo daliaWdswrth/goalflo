@@ -6,6 +6,9 @@ import { GoalMonitorEditor } from '../widgets/editors/goalEditor';
 import { ChecklistEditor } from '../widgets/editors/checklistEditor';
 import { FocusEditor } from '../widgets/editors/focusEditor';
 import { BookmarksEditor } from '../widgets/editors/bookmarksEditor';
+import { HabitTrackerEditor } from '../widgets/editors/habitTrackerEditor';
+import { ProjectMilestonesEditor } from '../widgets/editors/projectMilestonesEditor';
+import { MoodTrackerEditor } from '../widgets/editors/moodTrackerEditor';
 
 
 export const ExpandedWidgetView = ({ widget, onClose, onUpdate, onDelete, theme }) => {
@@ -32,6 +35,12 @@ export const ExpandedWidgetView = ({ widget, onClose, onUpdate, onDelete, theme 
         return <BookmarksEditor {...props} />;
       case WIDGET_TYPES.FOCUS:
         return <FocusEditor {...props} />;
+      case WIDGET_TYPES.HABIT_TRACKER:
+        return <HabitTrackerEditor {...props} />;
+      case WIDGET_TYPES.PROJECT_MILESTONES:
+        return <ProjectMilestonesEditor {...props} />;
+      case WIDGET_TYPES.MOOD_TRACKER:
+        return <MoodTrackerEditor {...props} />;
       default:
         return null;
     }

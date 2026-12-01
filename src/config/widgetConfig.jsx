@@ -1,5 +1,4 @@
-import React from 'react';
-import { Calendar, TrendingUp, BookOpen, CheckSquare, Bookmark, Target, Settings, Plus, Moon, Sun, Sparkles } from 'lucide-react';
+import { Bookmark, BookOpen, Calendar, CheckSquare, Flame, Flag, Smile, Target, TrendingUp } from 'lucide-react';
 
 export const WIDGET_TYPES = {
   CALENDAR: 'calendar',
@@ -7,7 +6,10 @@ export const WIDGET_TYPES = {
   JOURNAL: 'journal',
   CHECKLIST: 'checklist',
   BOOKMARKS: 'bookmarks',
-  FOCUS: 'focus'
+  FOCUS: 'focus',
+  HABIT_TRACKER: 'habit_tracker',
+  PROJECT_MILESTONES: 'project_milestones',
+  MOOD_TRACKER: 'mood_tracker'
 };
 
 export const WIDGET_CONFIG = {
@@ -64,5 +66,32 @@ export const WIDGET_CONFIG = {
     textColor: 'text-cyan-800',
     minCols: 2,
     minRows: 1
+  },
+  [WIDGET_TYPES.HABIT_TRACKER]: {
+    icon: Flame,
+    label: 'habits',
+    color: 'bg-orange-200',
+    borderColor: 'border-orange-300',
+    textColor: 'text-orange-800',
+    minCols: 2,
+    minRows: 2
+  },
+  [WIDGET_TYPES.PROJECT_MILESTONES]: {
+    icon: Flag,
+    label: 'milestones',
+    color: 'bg-teal-200',
+    borderColor: 'border-teal-300',
+    textColor: 'text-teal-800',
+    minCols: 2,
+    minRows: 2
+  },
+  [WIDGET_TYPES.MOOD_TRACKER]: {
+    icon: Smile,
+    label: 'mood',
+    color: 'bg-rose-200',
+    borderColor: 'border-rose-300',
+    textColor: 'text-rose-800',
+    minCols: 2,
+    minRows: 2
   }
 };

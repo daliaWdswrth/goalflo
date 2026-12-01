@@ -2,8 +2,9 @@ import React from 'react';
 
 export const GoalMonitorPreview = ({ data, theme }) => {
   const allGoals = data.goals || [];
-  const activeGoals = allGoals.filter(g => g.current < g.target).slice(0, 3);
-  const completedGoals = allGoals.filter(g => g.current >= g.target).slice(0, 2);
+  const isComplete = goal => Number(goal.target) > 0 && Number(goal.current) >= Number(goal.target);
+  const activeGoals = allGoals.filter(goal => !isComplete(goal)).slice(0, 3);
+  const completedGoals = allGoals.filter(isComplete).slice(0, 2);
   
   if (allGoals.length === 0) {
     return <div className="text-gray-400 text-sm italic">no goals yet</div>;

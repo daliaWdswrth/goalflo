@@ -1,62 +1,69 @@
-import React from 'react';
 import { useState, useEffect } from 'react';
+import { DEFAULT_CATEGORIES, normalizeCategories } from '../utils/categoryUtils';
 
 
 export const useStorage = (activeCategory) => {
-  const [categories, setCategories] = useState(['personal', 'work', 'health']);
-  const [widgets, setWidgets] = useState([]);
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [storedWidgets, setStoredWidgets] = useState({ categoryId: activeCategory, widgets: [] });
   const [theme, setTheme] = useState('light');
   const [isLoading, setIsLoading] = useState(true);
+  const widgets = storedWidgets.categoryId === activeCategory ? storedWidgets.widgets : [];
+  const setWidgets = (newWidgets) => {
+    setStoredWidgets({ categoryId: activeCategory, widgets: newWidgets });
+  };
 
   useEffect(() => {
+    const loadData = async () => {
+      setIsLoading(true);
+      try {
+        const categoriesResult = await window.storage.get('categories');
+        if (categoriesResult) {
+          const storedCategories = JSON.parse(categoriesResult.value);
+          const normalizedCategories = normalizeCategories(storedCategories);
+          setCategories(normalizedCategories);
+          if (JSON.stringify(storedCategories) !== JSON.stringify(normalizedCategories)) {
+            await window.storage.set('categories', JSON.stringify(normalizedCategories));
+          }
+        }
+
+        const themeResult = await window.storage.get('theme');
+        if (themeResult) {
+          setTheme(themeResult.value);
+        }
+      } catch (error) {
+        console.error('Error loading workspace:', error);
+      }
+      setIsLoading(false);
+    };
+
     loadData();
   }, []);
 
   useEffect(() => {
-    if (!isLoading) {
-      loadCategoryWidgets();
-    }
-  }, [activeCategory]);
+    if (isLoading) return;
 
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const categoriesResult = await window.storage.get('categories');
-      if (categoriesResult) {
-        setCategories(JSON.parse(categoriesResult.value));
-      }
+    let isCurrent = true;
 
-      const themeResult = await window.storage.get('theme');
-      if (themeResult) {
-        setTheme(themeResult.value);
+    const loadCategoryWidgets = async () => {
+      try {
+        const widgetsKey = `widgets_${activeCategory}`;
+        const result = await window.storage.get(widgetsKey);
+        if (result && isCurrent) {
+          setStoredWidgets({ categoryId: activeCategory, widgets: JSON.parse(result.value) });
+        } else if (isCurrent) {
+          setStoredWidgets({ categoryId: activeCategory, widgets: [] });
+        }
+      } catch (error) {
+        console.error(`Error loading widgets for ${activeCategory}:`, error);
+        if (isCurrent) setStoredWidgets({ categoryId: activeCategory, widgets: [] });
       }
+    };
 
-      const widgetsKey = `widgets_personal`;
-      const result = await window.storage.get(widgetsKey);
-      if (result) {
-        setWidgets(JSON.parse(result.value));
-      } else {
-        setWidgets([]);
-      }
-    } catch (error) {
-      setWidgets([]);
-    }
-    setIsLoading(false);
-  };
-
-  const loadCategoryWidgets = async () => {
-    try {
-      const widgetsKey = `widgets_${activeCategory}`;
-      const result = await window.storage.get(widgetsKey);
-      if (result) {
-        setWidgets(JSON.parse(result.value));
-      } else {
-        setWidgets([]);
-      }
-    } catch (error) {
-      setWidgets([]);
-    }
-  };
+    loadCategoryWidgets();
+    return () => {
+      isCurrent = false;
+    };
+  }, [activeCategory, isLoading]);
 
   const saveWidgets = async (newWidgets) => {
     try {
