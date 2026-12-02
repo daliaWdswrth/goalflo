@@ -3,7 +3,7 @@ A minimalist habit and goal tracking app
 
 ## (Current) Features
 
-- **Dashboard**: See goals, tasks, journal entries, and calendar activity across all categories
+- **Dashboard**: View progress bars, completion status, a 52-week activity heatmap, and category summaries
 - **Category overviews**: Major categories show their own aggregated stats and subcategories; subcategories open their widgets
 - **Category navigation**: Collapse major categories in the desktop sidebar or use the hierarchical mobile picker
 - **Category hierarchy**: Organize, rename, promote, demote, and reorder major categories and subcategories

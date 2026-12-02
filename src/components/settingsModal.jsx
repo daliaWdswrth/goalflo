@@ -26,19 +26,23 @@ export const SettingsModal = ({
     if (!doubleConfirm) return;
     
     try {
-      // Clear all storage
       const result = await window.storage.list();
-      if (result && result.keys) {
-        for (const key of result.keys) {
-          await window.storage.delete(key);
+      if (!result || !Array.isArray(result.keys)) {
+        throw new Error('Could not read the stored data list.');
+      }
+      for (const key of result.keys) {
+        const deletion = await window.storage.delete(key);
+        if (!deletion?.deleted) {
+          throw new Error(`Could not remove "${key}".`);
         }
       }
       
-      alert('✅ All data has been reset! Reloading...');
+      alert('✅ All locally stored data was removed. Reloading...');
       window.location.reload();
     } catch (error) {
       console.error('Reset error:', error);
-      alert('❌ Reset failed!');
+      const message = error instanceof Error ? error.message : String(error);
+      alert(`❌ Data reset did not finish. Some data may already have been removed.\n${message}`);
     }
   };
 
@@ -46,25 +50,15 @@ export const SettingsModal = ({
   const developerUpdates = [
     {
       date: "December 1, 2026",
-      version: "v1.3.0",
+      version: "v1.5.0",
       updates: [
-        "★ More ways to track everyday progress ★",
-        "✧ Added habits with weekly targets and streaks",
-        "✧ Added projects with dated milestones",
-        "✧ Added daily mood and energy check-ins with optional notes",
-        "✧ Calendar days can now include an optional note alongside an emoji"
-      ]
-    },
-    {
-      date: "December 1, 2026",
-      version: "v1.2.0",
-      updates: [
-        "★ A more flexible way to organize your goals ★",
-        "✧ Organize categories into major categories and subcategories, and promote or move them as your plans change",
-        "✧ Reorder categories with drag handles and compact move controls",
-        "✧ View progress on your dashboard and on each major category",
-        "✧ Completed goals now show their completion date in a collapsible list",
-        "✧ Collapse dashboard subcategories for a cleaner overview"
+        "★ A more complete way to organize and track progress ★",
+        "✧ Organize major categories and subcategories; rename, move, promote, demote, reorder, and collapse them",
+        "✧ Explore home and category dashboards with progress summaries and a full-year activity heatmap",
+        "✧ Track habits, dated project milestones, mood and energy, calendar notes, and goal completion dates",
+        "✧ Review completed goals and tasks in collapsible lists, and collapse subcategory summaries",
+        "✧ Import and export now report completed and partial results more clearly",
+        "✧ Refreshed the in-app guide and improved responsive dashboard layouts"
       ]
     },
     {
@@ -172,7 +166,7 @@ export const SettingsModal = ({
             >
               🗑️ reset all data
             </button>
-            <p className={`text-xs mt-2 ${theme === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>⚠️ exporting creates backup files. resetting deletes everything permanently!</p>
+            <p className={`text-xs mt-2 ${theme === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>⚠️ export starts JSON and readable-text downloads; check your browser downloads. reset clears saved data in this browser.</p>
           </div>
 
           {/* Developer Updates Section */}
@@ -220,35 +214,43 @@ export const SettingsModal = ({
             </button>
             
             {showDevNotes && (
-              <div className={`text-sm space-y-2 mt-3 max-h-96 overflow-y-auto pr-2 ${theme === 'dark' ? 'text-gray-300' : 'text-gray-800'}`}>
-                <p className="font-bold">welcome to goalflo! 🎉</p>
-                
-                <p><strong>getting started:</strong></p>
-                <ul className="list-disc list-inside space-y-1 ml-2">
-                  <li>click "+ add widget" to add tracking tools</li>
-                  <li>click any widget to expand and edit it</li>
-                  <li>use categories to organize different areas of life</li>
-                </ul>
-                
-                <p><strong>managing your data:</strong></p>
-                <ul className="list-disc list-inside space-y-1 ml-2">
-                  <li>data is saved in your browser automatically</li>
-                  <li>clearing cache/cookies will delete your data</li>
-                  <li>use "export data" regularly to create backups</li>
-                  <li>keep backup files safe - you'll need them to restore</li>
-                </ul>
-                
-                <p><strong>tips:</strong></p>
-                <ul className="list-disc list-inside space-y-1 ml-2">
-                  <li>calendar: click days to add emojis</li>
-                  <li>tasks: completed items are hidden by default</li>
-                  <li>switch themes in settings for comfort</li>
-                  <li>right click a category you want to rename</li>
-                  <li>click and drag categories to rearrange</li>
-                </ul>
-                
-                <p className="text-xs italic pt-2 border-t border-gray-400">
-                  💾 remember: export your data regularly! browser data can be lost if you clear cache, switch devices, or reinstall your browser.
+              <div className={`text-sm leading-relaxed space-y-4 mt-4 max-h-96 overflow-y-auto pr-2 ${theme === 'dark' ? 'text-gray-300' : 'text-gray-800'}`}>
+                <p className="font-semibold">A quick guide to organizing your goals and tracking progress.</p>
+
+                <section className={`rounded-lg border p-3 ${theme === 'dark' ? 'border-gray-700 bg-gray-900' : 'border-green-200 bg-white/70'}`}>
+                  <h4 className="font-black text-sm mb-2">Dashboards &amp; categories</h4>
+                  <ul className="list-disc pl-5 space-y-2">
+                    <li>The home dashboard summarizes progress across all categories. Select a category to see its dashboard and subcategories.</li>
+                    <li>Use the add button by categories to create a major category, or the plus beside a major category to add a subcategory.</li>
+                    <li>Collapse major categories in the sidebar, or use the mobile category picker to switch areas.</li>
+                    <li>Right-click a category to rename it or change where it is organized. Reorder categories with the drag handle or up/down arrows.</li>
+                  </ul>
+                </section>
+
+                <section className={`rounded-lg border p-3 ${theme === 'dark' ? 'border-gray-700 bg-gray-900' : 'border-green-200 bg-white/70'}`}>
+                  <h4 className="font-black text-sm mb-2">Add &amp; use widgets</h4>
+                  <ul className="list-disc pl-5 space-y-2">
+                    <li>Choose a category, select “+ add widget,” pick a tracker, then open its card to edit it.</li>
+                    <li><strong>Calendar:</strong> mark a date with an emoji and optional details. <strong>Goals:</strong> set targets and review completion dates.</li>
+                    <li><strong>Tasks:</strong> manage to-dos; completed items move to a collapsible list. <strong>Journal:</strong> write dated entries.</li>
+                    <li><strong>Resources:</strong> save useful links. <strong>Focus:</strong> track focus areas.</li>
+                    <li><strong>Habits:</strong> set weekly targets and track streaks. <strong>Projects:</strong> add dated milestones. <strong>Mood:</strong> record mood and energy with optional notes.</li>
+                    <li>The dashboard heatmap shows activity over 52 weeks. Hover a square or use its screen-reader label to see its date and activity count.</li>
+                  </ul>
+                </section>
+
+                <section className={`rounded-lg border p-3 ${theme === 'dark' ? 'border-gray-700 bg-gray-900' : 'border-green-200 bg-white/70'}`}>
+                  <h4 className="font-black text-sm mb-2">Settings &amp; backups</h4>
+                  <ul className="list-disc pl-5 space-y-2">
+                    <li>Switch between light and dark themes in settings.</li>
+                    <li>Your data is saved in this browser and does not automatically sync to other devices.</li>
+                    <li>Export to download JSON and readable-text backups; import a JSON backup to restore data.</li>
+                    <li>Keep backups somewhere safe. Clearing this browser’s site data can remove Goalflo data.</li>
+                  </ul>
+                </section>
+
+                <p className={`rounded-lg border p-3 text-xs ${theme === 'dark' ? 'border-amber-800 bg-amber-950/40' : 'border-amber-300 bg-amber-50'}`}>
+                  Reset all data permanently removes Goalflo data saved in this browser.
                 </p>
               </div>
             )}

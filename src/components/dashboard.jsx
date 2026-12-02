@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bookmark, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, CircleCheck, Flame, Flag, FolderOpen, NotebookPen, Smile, Sparkles, Target } from 'lucide-react';
 import { WIDGET_TYPES } from '../config/widgetConfig';
 import { flattenCategories } from '../utils/categoryUtils';
+import { getLocalDateKey } from '../utils/dateUtils';
 
 const emptyStats = () => ({
   widgets: 0,
@@ -18,8 +19,35 @@ const emptyStats = () => ({
   projects: 0,
   milestones: 0,
   completedMilestones: 0,
-  moodCheckIns: 0
+  moodCheckIns: 0,
+  activityByDate: {}
 });
+
+const normalizeActivityDate = (value) => {
+  if (typeof value !== 'string') return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : getLocalDateKey(date);
+};
+
+const normalizeCalendarDate = (value) => {
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
+  if (!match) return null;
+
+  const [, year, month, day] = match.map(Number);
+  if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+  const date = new Date(year, month + 1, day, 12);
+  if (date.getDate() !== day || date.getMonth() !== (month + 1) % 12) return null;
+  return getLocalDateKey(date);
+};
+
+const recordActivity = (stats, value, normalize = normalizeActivityDate) => {
+  const dateKey = normalize(value);
+  if (dateKey) {
+    stats.activityByDate[dateKey] = (stats.activityByDate[dateKey] || 0) + 1;
+  }
+};
 
 const summarizeWidgets = (widgets) => widgets.reduce((stats, widget) => {
   switch (widget.type) {
@@ -27,6 +55,8 @@ const summarizeWidgets = (widgets) => widgets.reduce((stats, widget) => {
       const goals = widget.data?.goals || [];
       stats.goals += goals.length;
       stats.completedGoals += goals.filter(goal => goal.target > 0 && goal.current >= goal.target).length;
+      goals.filter(goal => goal.target > 0 && goal.current >= goal.target)
+        .forEach(goal => recordActivity(stats, goal.completedAt));
       break;
     }
     case WIDGET_TYPES.CHECKLIST: {
@@ -35,12 +65,18 @@ const summarizeWidgets = (widgets) => widgets.reduce((stats, widget) => {
       stats.completedTasks += tasks.filter(task => task.completed).length;
       break;
     }
-    case WIDGET_TYPES.JOURNAL:
-      stats.journalEntries += (widget.data?.entries || []).length;
+    case WIDGET_TYPES.JOURNAL: {
+      const entries = widget.data?.entries || [];
+      stats.journalEntries += entries.length;
+      entries.forEach(entry => recordActivity(stats, entry.date));
       break;
-    case WIDGET_TYPES.CALENDAR:
-      stats.markedDays += Object.keys(widget.data?.markedDates || {}).length;
+    }
+    case WIDGET_TYPES.CALENDAR: {
+      const markedDates = widget.data?.markedDates || {};
+      stats.markedDays += Object.keys(markedDates).length;
+      Object.keys(markedDates).forEach(date => recordActivity(stats, date, normalizeCalendarDate));
       break;
+    }
     case WIDGET_TYPES.BOOKMARKS:
       stats.bookmarks += (widget.data?.links || []).length;
       break;
@@ -54,6 +90,7 @@ const summarizeWidgets = (widgets) => widgets.reduce((stats, widget) => {
         (total, habit) => total + (habit.completedDates || []).length,
         0
       );
+      habits.forEach(habit => (habit.completedDates || []).forEach(date => recordActivity(stats, date)));
       break;
     }
     case WIDGET_TYPES.PROJECT_MILESTONES: {
@@ -63,50 +100,258 @@ const summarizeWidgets = (widgets) => widgets.reduce((stats, widget) => {
         const milestones = project.milestones || [];
         stats.milestones += milestones.length;
         stats.completedMilestones += milestones.filter(milestone => milestone.completed).length;
+        milestones.filter(milestone => milestone.completed)
+          .forEach(milestone => recordActivity(stats, milestone.completedAt));
       });
       break;
     }
-    case WIDGET_TYPES.MOOD_TRACKER:
-      stats.moodCheckIns += (widget.data?.entries || []).length;
+    case WIDGET_TYPES.MOOD_TRACKER: {
+      const entries = widget.data?.entries || [];
+      stats.moodCheckIns += entries.length;
+      entries.forEach(entry => recordActivity(stats, entry.date));
       break;
+    }
     default:
       break;
   }
   return stats;
 }, { ...emptyStats(), widgets: widgets.length });
 
-const addStats = (left, right) =>
-  Object.keys(left).reduce((sum, key) => {
-    sum[key] = left[key] + right[key];
-    return sum;
-  }, {});
+const addStats = (left, right) => {
+  const sum = { ...left, activityByDate: { ...left.activityByDate } };
+  Object.entries(right).forEach(([key, value]) => {
+    if (key === 'activityByDate') {
+      Object.entries(value).forEach(([date, count]) => {
+        sum.activityByDate[date] = (sum.activityByDate[date] || 0) + count;
+      });
+    } else {
+      sum[key] += value;
+    }
+  });
+  return sum;
+};
 
-const StatCard = ({ icon, label, value, theme }) => (
-    <div className={`min-h-[104px] h-full rounded-xl border-2 p-3 sm:p-4 flex flex-col ${theme === 'dark' ? 'bg-gray-900 border-gray-700' : 'bg-white/80 border-amber-200'}`}>
-      <div className="flex items-start gap-2 text-xs sm:text-sm font-bold text-gray-500 min-h-9">
-        {React.createElement(icon, { size: 17, className: 'flex-shrink-0 mt-0.5' })}
-        <span className="leading-tight">{label}</span>
+const ProgressMetric = ({ icon: Icon, label, completed, total, theme, compact = false }) => {
+  const isComplete = total > 0 && completed >= total;
+  const isInProgress = total > 0 && !isComplete;
+  const status = isComplete ? 'complete' : isInProgress ? 'in progress' : 'no items yet';
+  const statusClass = isComplete
+    ? theme === 'dark' ? 'bg-emerald-950 text-emerald-300' : 'bg-emerald-100 text-emerald-800'
+    : isInProgress
+      ? theme === 'dark' ? 'bg-sky-950 text-sky-300' : 'bg-sky-100 text-sky-800'
+      : theme === 'dark' ? 'bg-gray-800 text-gray-400' : 'bg-gray-100 text-gray-600';
+  const barClass = isComplete
+    ? 'bg-emerald-500'
+    : isInProgress
+      ? 'bg-sky-500'
+      : theme === 'dark' ? 'bg-gray-600' : 'bg-gray-300';
+  const percentage = total > 0 ? Math.min((completed / total) * 100, 100) : 0;
+
+  if (compact) {
+    return (
+      <div className="min-w-0">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 flex items-center gap-1.5 text-xs font-semibold">
+            {React.createElement(Icon, { size: 14, className: 'text-blue-500 flex-shrink-0' })}
+            <span className="min-w-0 truncate">{label}</span>
+          </span>
+          <span className="whitespace-nowrap text-right text-xs font-bold tabular-nums">
+            {completed}/{total}
+          </span>
+          <div
+            className={`col-span-2 w-full rounded-full overflow-hidden h-1.5 ${
+              theme === 'dark' ? 'bg-gray-700' : 'bg-gray-200'
+            }`}
+            role="progressbar"
+            aria-label={`${label} progress`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percentage}
+            aria-valuetext={`${completed} of ${total}, ${status}`}
+          >
+            <div className={`h-full rounded-full transition-all ${barClass}`} style={{ width: `${percentage}%` }} />
+          </div>
+        </div>
       </div>
-      <p className="text-xl sm:text-2xl font-black mt-auto pt-2 tabular-nums">{value}</p>
-    </div>
-);
+    );
+  }
 
-const CategoryStats = ({ stats }) => (
-  <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 mt-4 text-sm">
-    <p><strong>{stats.widgets}</strong> widgets</p>
-    <p><strong>{stats.completedGoals}/{stats.goals}</strong> goals</p>
-    <p><strong>{stats.completedTasks}/{stats.tasks}</strong> tasks</p>
-    <p><strong>{stats.journalEntries}</strong> journal entries</p>
-    <p><strong>{stats.markedDays}</strong> days marked</p>
-    <p><strong>{stats.bookmarks}</strong> resources</p>
-    <p><strong>{stats.focusAreas}</strong> active focus</p>
-    <p><strong>{stats.habits}</strong> habits</p>
-    <p><strong>{stats.habitCheckIns}</strong> habit check-ins</p>
-    <p><strong>{stats.projects}</strong> projects</p>
-    <p><strong>{stats.completedMilestones}/{stats.milestones}</strong> milestones</p>
-    <p><strong>{stats.moodCheckIns}</strong> mood check-ins</p>
+  return (
+    <div className={`min-w-0 rounded-xl border-2 p-4 ${
+      theme === 'dark' ? 'bg-gray-900 border-gray-700' : 'bg-white/80 border-amber-200'
+    }`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 flex items-center gap-2 font-bold break-words text-sm">
+          {React.createElement(Icon, {
+            size: 18,
+            className: 'text-blue-500 flex-shrink-0'
+          })}
+          {label}
+        </span>
+        <span className={`rounded-full px-2 py-0.5 text-[10px] whitespace-nowrap font-semibold sm:text-xs ${statusClass}`}>
+          {status}
+        </span>
+      </div>
+      <p className="text-2xl font-black mt-2 tabular-nums">
+        {completed}<span className="text-sm font-semibold text-gray-500"> / {total}</span>
+      </p>
+      <div
+        className={`w-full rounded-full overflow-hidden mt-2 h-2.5 ${
+          theme === 'dark' ? 'bg-gray-700' : 'bg-gray-200'
+        }`}
+        role="progressbar"
+        aria-label={`${label} progress`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percentage}
+        aria-valuetext={`${completed} of ${total}, ${status}`}
+      >
+        <div className={`h-full rounded-full transition-all ${barClass}`} style={{ width: `${percentage}%` }} />
+      </div>
+    </div>
+  );
+};
+
+const CountPill = ({ icon: Icon, label, value, theme }) => (
+  <div className={`max-w-full flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs ${
+    theme === 'dark' ? 'bg-gray-800 border-gray-700 text-gray-300' : 'bg-white/70 border-gray-200 text-gray-700'
+  }`}>
+    {React.createElement(Icon, {
+      size: 14,
+      className: 'text-blue-500 flex-shrink-0',
+      'aria-hidden': true
+    })}
+    <span className="font-black tabular-nums">{value}</span>
+    <span>{label}</span>
   </div>
 );
+
+const CategoryStats = ({ stats, theme, compact = false }) => {
+  const counts = (
+    <div className="flex flex-wrap gap-1.5 mt-3">
+      <CountPill icon={FolderOpen} label="widgets" value={stats.widgets} theme={theme} />
+      <CountPill icon={NotebookPen} label="journal" value={stats.journalEntries} theme={theme} />
+      <CountPill icon={CalendarDays} label="days marked" value={stats.markedDays} theme={theme} />
+      <CountPill icon={Bookmark} label="resources" value={stats.bookmarks} theme={theme} />
+      <CountPill icon={Sparkles} label="focus" value={stats.focusAreas} theme={theme} />
+      <CountPill icon={Flame} label="habits" value={stats.habits} theme={theme} />
+      <CountPill icon={CheckCircle2} label="check-ins" value={stats.habitCheckIns} theme={theme} />
+      <CountPill icon={FolderOpen} label="projects" value={stats.projects} theme={theme} />
+      <CountPill icon={Smile} label="mood" value={stats.moodCheckIns} theme={theme} />
+    </div>
+  );
+
+  return (
+    <div className="mt-4 min-w-0">
+      <div className={compact ? 'space-y-2' : 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2'}>
+        <ProgressMetric icon={Target} label="goals" completed={stats.completedGoals} total={stats.goals} theme={theme} compact />
+        <ProgressMetric icon={CircleCheck} label="tasks" completed={stats.completedTasks} total={stats.tasks} theme={theme} compact />
+        <ProgressMetric icon={Flag} label="milestones" completed={stats.completedMilestones} total={stats.milestones} theme={theme} compact />
+      </div>
+      {compact ? (
+        <details className="mt-2">
+          <summary className="w-fit cursor-pointer text-xs font-semibold text-blue-600 dark:text-blue-300">
+            more stats
+          </summary>
+          {counts}
+        </details>
+      ) : counts}
+    </div>
+  );
+};
+
+const SubcategoryCard = ({ subcategory, stats, theme, onSelect }) => (
+  <article className={`min-w-0 rounded-lg border-2 p-3 sm:p-4 ${
+    theme === 'dark' ? 'bg-gray-800 border-gray-700' : 'bg-amber-50 border-amber-100'
+  }`}>
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-label={`Open ${subcategory.name} widgets`}
+      className="w-full min-w-0 flex items-center justify-between gap-2 text-left font-black hover:text-blue-500 transition-colors"
+    >
+      <span className="min-w-0 flex items-center gap-2">
+        <CheckCircle2 size={17} className="text-blue-500 flex-shrink-0" />
+        <span className="min-w-0 break-words">{subcategory.name}</span>
+      </span>
+      <ChevronRight size={18} className="flex-shrink-0 text-gray-500" />
+    </button>
+    <CategoryStats stats={stats} theme={theme} compact />
+  </article>
+);
+
+const ActivityHeatmap = ({ activityByDate, theme }) => {
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const start = new Date(monday);
+  start.setDate(monday.getDate() - 357);
+
+  const days = Array.from({ length: 364 }, (_, index) => {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
+    const dateKey = getLocalDateKey(date);
+    return {
+      date,
+      dateKey,
+      count: activityByDate[dateKey] || 0,
+      isFuture: date > today
+    };
+  });
+  const activeDays = days.filter(day => !day.isFuture && day.count > 0).length;
+  const levelClasses = theme === 'dark'
+    ? ['bg-gray-700', 'bg-sky-950', 'bg-sky-800', 'bg-sky-500']
+    : ['bg-gray-200', 'bg-sky-100', 'bg-sky-300', 'bg-sky-500'];
+
+  return (
+    <section className={`rounded-xl border-2 p-4 sm:p-5 mb-7 ${
+      theme === 'dark' ? 'bg-gray-900 border-gray-700' : 'bg-white/80 border-amber-200'
+    }`}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 className="font-black flex items-center gap-2">
+            <CalendarDays size={18} className="text-blue-500" />
+            your rhythm
+          </h2>
+          <p className="text-sm text-gray-500 mt-1">
+            {activeDays
+              ? `${activeDays} active days in the last 52 weeks · darker squares mean more check-ins, notes, or completions`
+              : 'Your check-ins and notes will build a picture here.'}
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5 text-[10px] text-gray-500" aria-label="Activity levels: low to high">
+          <span>less</span>
+          {levelClasses.map(color => (
+            <span key={color} className={`w-3 h-3 rounded-sm ${color}`} aria-hidden="true" />
+          ))}
+          <span>more</span>
+        </div>
+      </div>
+      <div className="overflow-x-auto pb-1">
+        <div className="grid w-full min-w-[40rem] grid-flow-col grid-rows-7 auto-cols-[minmax(0.5rem,1fr)] gap-1" aria-label="Activity over the last 52 weeks">
+          {days.map(({ date, dateKey, count, isFuture }) => {
+            const level = count === 0 ? 0 : count === 1 ? 1 : count <= 3 ? 2 : 3;
+            const label = `${date.toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric'
+            })}: ${count} ${count === 1 ? 'activity' : 'activities'}`;
+            return (
+              <span
+                key={dateKey}
+                role="img"
+                title={isFuture ? undefined : label}
+                aria-label={isFuture ? undefined : label}
+                className={`w-full aspect-square rounded-sm ${isFuture ? 'bg-transparent' : levelClasses[level]}`}
+              />
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+};
 
 export const Dashboard = ({
   categories,
@@ -194,18 +439,27 @@ export const Dashboard = ({
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 mb-8">
-          <StatCard icon={FolderOpen} label="widgets" value={total.widgets} theme={theme} />
-          <StatCard icon={Target} label="goals reached" value={`${total.completedGoals} / ${total.goals}`} theme={theme} />
-          <StatCard icon={CircleCheck} label="tasks done" value={`${total.completedTasks} / ${total.tasks}`} theme={theme} />
-          <StatCard icon={NotebookPen} label="journal entries" value={total.journalEntries} theme={theme} />
-          <StatCard icon={CalendarDays} label="days marked" value={total.markedDays} theme={theme} />
-          <StatCard icon={Bookmark} label="resources" value={total.bookmarks} theme={theme} />
-          <StatCard icon={Sparkles} label="active focus" value={total.focusAreas} theme={theme} />
-          <StatCard icon={Flame} label="habits tracked" value={total.habits} theme={theme} />
-          <StatCard icon={Flag} label="milestones complete" value={`${total.completedMilestones} / ${total.milestones}`} theme={theme} />
-          <StatCard icon={Smile} label="mood check-ins" value={total.moodCheckIns} theme={theme} />
-        </div>
+        <section className="mb-4">
+          <h2 className="sr-only">Progress at a glance</h2>
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
+            <ProgressMetric icon={Target} label="goals reached" completed={total.completedGoals} total={total.goals} theme={theme} />
+            <ProgressMetric icon={CircleCheck} label="tasks done" completed={total.completedTasks} total={total.tasks} theme={theme} />
+            <ProgressMetric icon={Flag} label="milestones complete" completed={total.completedMilestones} total={total.milestones} theme={theme} />
+          </div>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <CountPill icon={FolderOpen} label="widgets" value={total.widgets} theme={theme} />
+            <CountPill icon={NotebookPen} label="journal entries" value={total.journalEntries} theme={theme} />
+            <CountPill icon={CalendarDays} label="days marked" value={total.markedDays} theme={theme} />
+            <CountPill icon={Bookmark} label="resources" value={total.bookmarks} theme={theme} />
+            <CountPill icon={Sparkles} label="active focus" value={total.focusAreas} theme={theme} />
+            <CountPill icon={Flame} label="habits tracked" value={total.habits} theme={theme} />
+            <CountPill icon={CheckCircle2} label="habit check-ins" value={total.habitCheckIns} theme={theme} />
+            <CountPill icon={FolderOpen} label="projects" value={total.projects} theme={theme} />
+            <CountPill icon={Smile} label="mood check-ins" value={total.moodCheckIns} theme={theme} />
+          </div>
+        </section>
+
+        {!isLoading && <ActivityHeatmap activityByDate={total.activityByDate} theme={theme} />}
 
         {isLoading ? (
           <p className="text-center py-12 text-gray-500">loading your stats...</p>
@@ -231,21 +485,15 @@ export const Dashboard = ({
                 <span className="text-sm font-bold text-gray-500">{scopeCategory.subcategories.length}</span>
               </button>
               {scopeCategory.subcategories.length > 0 ? (
-                <div className={`grid md:grid-cols-2 gap-3 ${collapsedSubcategories.has(scopeCategory.id) ? 'hidden' : ''}`}>
+                <div className={`grid min-w-0 md:grid-cols-2 gap-3 ${collapsedSubcategories.has(scopeCategory.id) ? 'hidden' : ''}`}>
                   {scopeCategory.subcategories.map(subcategory => (
-                    <button
+                    <SubcategoryCard
                       key={subcategory.id}
-                      onClick={() => onSelectSubcategory(subcategory.id)}
-                      className={`text-left rounded-lg border-2 p-4 transition-colors hover:border-blue-400 ${
-                        theme === 'dark' ? 'bg-gray-800 border-gray-700' : 'bg-amber-50 border-amber-100'
-                      }`}
-                    >
-                      <h3 className="font-black flex items-center gap-2">
-                        <CheckCircle2 size={17} className="text-blue-500" />
-                        {subcategory.name}
-                      </h3>
-                      <CategoryStats stats={statsById[subcategory.id] || emptyStats()} />
-                    </button>
+                      subcategory={subcategory}
+                      stats={statsById[subcategory.id] || emptyStats()}
+                      theme={theme}
+                      onSelect={() => onSelectSubcategory(subcategory.id)}
+                    />
                   ))}
                 </div>
               ) : (
@@ -282,7 +530,7 @@ export const Dashboard = ({
               const stats = aggregateCategory(category);
               const subcategoriesCollapsed = collapsedSubcategories.has(category.id);
               return (
-                <section key={category.id} className={`rounded-xl border-2 p-5 md:p-6 ${cardClass}`}>
+                <section key={category.id} className={`min-w-0 rounded-xl border-2 p-5 md:p-6 ${cardClass}`}>
                   <div className="flex items-center justify-between gap-3">
                     <button
                       onClick={() => onSelectCategory(category.id)}
@@ -303,24 +551,18 @@ export const Dashboard = ({
                       </button>
                     )}
                   </div>
-                  <CategoryStats stats={stats} />
+                  <CategoryStats stats={stats} theme={theme} />
 
                   {category.subcategories.length > 0 && !subcategoriesCollapsed && (
-                    <div className="mt-5 grid md:grid-cols-2 gap-3">
+                    <div className="mt-5 grid min-w-0 md:grid-cols-2 gap-3">
                       {category.subcategories.map(subcategory => (
-                        <button
+                        <SubcategoryCard
                           key={subcategory.id}
-                          onClick={() => onSelectSubcategory(subcategory.id)}
-                          className={`text-left rounded-lg border-2 p-4 transition-colors hover:border-blue-400 ${
-                            theme === 'dark' ? 'bg-gray-800 border-gray-700' : 'bg-amber-50 border-amber-100'
-                          }`}
-                        >
-                          <h3 className="font-black flex items-center gap-2">
-                            <CheckCircle2 size={17} className="text-blue-500" />
-                            {subcategory.name}
-                          </h3>
-                          <CategoryStats stats={statsById[subcategory.id] || emptyStats()} />
-                        </button>
+                          subcategory={subcategory}
+                          stats={statsById[subcategory.id] || emptyStats()}
+                          theme={theme}
+                          onSelect={() => onSelectSubcategory(subcategory.id)}
+                        />
                       ))}
                     </div>
                   )}

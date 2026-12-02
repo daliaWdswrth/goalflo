@@ -182,8 +182,11 @@ const HabitTrackerApp = () => {
       return;
     }
 
+    if (!await saveCategories(newCategories)) {
+      alert('category could not be saved. no changes were applied.');
+      return;
+    }
     setCategories(newCategories);
-    await saveCategories(newCategories);
     setActiveCategory(newCategory.id);
     setIsDashboard(false);
     setIsMajorOverview(newCategoryType === 'major');
@@ -225,11 +228,16 @@ const HabitTrackerApp = () => {
         ...category,
         subcategories: category.subcategories.filter(subcategory => subcategory.id !== categoryId)
       }));
+    if (!await saveCategories(newCategories)) {
+      alert('category deletion could not be saved. no widget data was deleted.');
+      return;
+    }
     setCategories(newCategories);
-    await saveCategories(newCategories);
 
+    const failedWidgetDeletes = [];
     for (const id of removedIds) {
-      await window.storage.delete(`widgets_${id}`);
+      const result = await window.storage.delete(`widgets_${id}`);
+      if (!result?.deleted) failedWidgetDeletes.push(id);
     }
     setExpandedCategoryIds(current => {
       const next = new Set(current);
@@ -252,7 +260,11 @@ const HabitTrackerApp = () => {
     }
 
     setShowDeleteCategoryModal(false);
-    alert(`category '${categoryToDelete.name}' deleted!`);
+    if (failedWidgetDeletes.length) {
+      alert(`category '${categoryToDelete.name}' was removed, but some widget data could not be deleted.`);
+    } else {
+      alert(`category '${categoryToDelete.name}' deleted!`);
+    }
   };
 
   const selectCategoryToRename = (categoryId) => {
@@ -329,8 +341,11 @@ const HabitTrackerApp = () => {
       }));
     }
 
+    if (!await saveCategories(newCategories)) {
+      alert('category changes could not be saved. no changes were applied.');
+      return;
+    }
     setCategories(newCategories);
-    await saveCategories(newCategories);
     if (renameCategoryParent) {
       setExpandedCategoryIds(current => new Set(current).add(renameCategoryParent));
     }
@@ -366,8 +381,11 @@ const HabitTrackerApp = () => {
   };
 
   const handleReorderCategories = async (newCategories) => {
+    if (!await saveCategories(newCategories)) {
+      alert('category order could not be saved.');
+      return;
+    }
     setCategories(newCategories);
-    await saveCategories(newCategories);
   };
 
   const moveMajorCategory = (categoryId, direction) => {
@@ -384,8 +402,11 @@ const HabitTrackerApp = () => {
     const newCategories = categories.map(category => category.id === parentId
       ? { ...category, subcategories }
       : category);
+    if (!await saveCategories(newCategories)) {
+      alert('subcategory order could not be saved.');
+      return;
+    }
     setCategories(newCategories);
-    await saveCategories(newCategories);
   };
 
   const moveSubcategory = (parentId, categoryId, direction) => {
@@ -408,23 +429,36 @@ const HabitTrackerApp = () => {
 
   // Data import/export
   const handleExport = async () => {
-    const success = await exportAllData();
-    if (success) {
-      alert('data exported successfully! ✅\n\ntwo files downloaded:\n- .json file (for importing back)\n- .txt file (readable version)');
-    } else {
-      alert('export failed 😞');
+    try {
+      const result = await exportAllData();
+      if (result.jsonStarted && result.textStarted) {
+        alert('Your export downloads were started. Check your browser downloads for the JSON backup and readable text file.');
+      } else if (result.jsonStarted) {
+        alert(`Your JSON backup download was started, but the readable text file was not.\n${result.errors.join('\n')}`);
+      } else if (result.textStarted) {
+        alert(`Your readable text download was started, but the JSON backup was not.\n${result.errors.join('\n')}`);
+      } else {
+        alert(`No backup downloads were started.\n${result.errors.join('\n') || 'Please try again.'}`);
+      }
+    } catch (error) {
+      console.error('Export preparation error:', error);
+      const message = error instanceof Error ? error.message : String(error);
+      alert(`Could not prepare your backup. No downloads were started.\n${message}`);
     }
   };
 
   const handleImport = async (event) => {
     const file = event.target.files?.[0];
     if (file) {
-      const success = await importData(file);
-      if (success) {
-        alert('data imported successfully! reloading...');
+      const result = await importData(file);
+      if (result.success) {
+        alert(`Data restored from backup (${result.importedCount} entries). Reloading...`);
         window.location.reload();
       } else {
-        alert('import failed 😞');
+        const progress = result.importedCount
+          ? `${result.importedCount} entries were restored before the import stopped. Your stored data may be partially updated.`
+          : 'No entries were restored.';
+        alert(`Import did not complete.\n${progress}\n${result.message}`);
       }
     }
   };

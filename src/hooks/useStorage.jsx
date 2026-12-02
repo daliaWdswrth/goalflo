@@ -76,9 +76,11 @@ export const useStorage = (activeCategory) => {
 
   const saveCategories = async (newCategories) => {
     try {
-      await window.storage.set('categories', JSON.stringify(newCategories));
+      const result = await window.storage.set('categories', JSON.stringify(newCategories));
+      return !!result;
     } catch (error) {
       console.error('Error saving categories:', error);
+      return false;
     }
   };
 

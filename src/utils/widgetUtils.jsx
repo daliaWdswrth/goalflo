@@ -1,6 +1,6 @@
 import React from 'react';
 import { WIDGET_TYPES, WIDGET_CONFIG } from '../config/widgetConfig';
-import { formatDateKey } from './dateUtils';
+import { formatDateKey, getLocalDateKey } from './dateUtils';
 
 export const formatCalendarData = (data) => {
   let text = '';
@@ -276,64 +276,96 @@ export const initializeWidgetData = (type) => {
   }
 };
 
-export const exportAllData = async () => {
+const startTextDownload = (content, mimeType, filename) => {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.style.display = 'none';
+
   try {
-    const allData = {};
-    
-    const result = await window.storage.list();
-    if (result && result.keys) {
-      for (const key of result.keys) {
-        const data = await window.storage.get(key);
-        if (data) {
-          allData[key] = data.value;
-        }
-      }
-    }
-    
-    // Create JSON download
-    const dataStr = JSON.stringify(allData, null, 2);
-    const dataBlob = new Blob([dataStr], { type: 'application/json' });
-    const url = URL.createObjectURL(dataBlob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `goalflo-backup-${new Date().toISOString().split('T')[0]}.json`;
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    
-    // Create human-readable text download
-    const readableText = generateReadableExport(allData);
-    const textBlob = new Blob([readableText], { type: 'text/plain' });
-    const textUrl = URL.createObjectURL(textBlob);
-    const textLink = document.createElement('a');
-    textLink.href = textUrl;
-    textLink.download = `goalflo-backup-readable-${new Date().toISOString().split('T')[0]}.txt`;
-    document.body.appendChild(textLink);
-    textLink.click();
-    document.body.removeChild(textLink);
-    URL.revokeObjectURL(textUrl);
-    
-    return true;
-  } catch (error) {
-    console.error('Export error:', error);
-    return false;
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 };
 
+export const exportAllData = async () => {
+  const allData = {};
+
+  const result = await window.storage.list();
+  if (!result || !Array.isArray(result.keys)) {
+    throw new Error('Could not read stored data.');
+  }
+  for (const key of result.keys) {
+    const data = await window.storage.get(key);
+    if (!data) {
+      throw new Error(`Could not read stored data for "${key}".`);
+    }
+    allData[key] = data.value;
+  }
+
+  const date = getLocalDateKey();
+  const jsonFilename = `goalflo-backup-${date}.json`;
+  const textFilename = `goalflo-backup-readable-${date}.txt`;
+  const dataText = JSON.stringify(allData, null, 2);
+  let readableText = null;
+  const errors = [];
+
+  try {
+    readableText = generateReadableExport(allData);
+  } catch (error) {
+    console.error('Readable export generation error:', error);
+    const message = error instanceof Error ? error.message : String(error);
+    errors.push(`Readable text file: ${message}`);
+  }
+
+  const downloads = [
+    { type: 'application/json', filename: jsonFilename, content: dataText, key: 'jsonStarted' },
+    ...(readableText === null
+      ? []
+      : [{ type: 'text/plain', filename: textFilename, content: readableText, key: 'textStarted' }])
+  ];
+  const resultStatus = { jsonStarted: false, textStarted: false, errors };
+
+  for (const download of downloads) {
+    try {
+      startTextDownload(download.content, download.type, download.filename);
+      resultStatus[download.key] = true;
+    } catch (error) {
+      console.error(`Export download error (${download.filename}):`, error);
+      const message = error instanceof Error ? error.message : String(error);
+      resultStatus.errors.push(`${download.filename}: ${message}`);
+    }
+  }
+
+  return resultStatus;
+};
+
 export const importData = async (file) => {
+  let importedCount = 0;
   try {
     const text = await file.text();
     const data = JSON.parse(text);
-    
-    // Restore all data
-    for (const [key, value] of Object.entries(data)) {
-      await window.storage.set(key, value);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('The selected file does not contain a valid Goalflo backup.');
     }
     
-    return true;
+    for (const [key, value] of Object.entries(data)) {
+      const saved = await window.storage.set(key, value);
+      if (!saved) {
+        throw new Error(`Could not restore "${key}".`);
+      }
+      importedCount += 1;
+    }
+    
+    return { success: true, importedCount };
   } catch (error) {
     console.error('Import error:', error);
-    return false;
+    const message = error instanceof Error ? error.message : String(error);
+    return { success: false, importedCount, message };
   }
 };
