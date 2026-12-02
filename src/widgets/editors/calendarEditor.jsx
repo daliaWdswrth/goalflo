@@ -107,6 +107,7 @@ export const CalendarEditor = ({ data, onUpdate, theme }) => {
             ? theme === 'dark' ? 'bg-gray-700 border-blue-400' : 'bg-blue-50 border-blue-400'
             : theme === 'dark' ? 'hover:bg-gray-700 border-gray-600' : 'hover:bg-gray-100 border-gray-300'
           }
+          ${dayData?.note ? 'border-b-4 border-b-amber-500' : ''}
           ${selectedDay && !isSelected ? 'opacity-30 cursor-not-allowed' : ''}
           `}
       >
@@ -114,9 +115,6 @@ export const CalendarEditor = ({ data, onUpdate, theme }) => {
           <span className="text-lg sm:text-xl">{dayData.emoji}</span>
         ) : (
           day
-        )}
-        {dayData?.note && (
-          <span className="absolute top-0 right-1 text-[10px] font-black" aria-hidden="true">•</span>
         )}
       </button>
     );
@@ -160,6 +158,10 @@ export const CalendarEditor = ({ data, onUpdate, theme }) => {
         >
           →
         </button>
+      </div>
+      <div className="flex items-center justify-end gap-1 mb-3 text-xs text-gray-500">
+        <span className="h-1.5 w-4 rounded-sm bg-amber-500" aria-hidden="true" />
+        <span>has note</span>
       </div>
 
       {selectedDay && (

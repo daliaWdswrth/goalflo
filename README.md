@@ -35,4 +35,4 @@ Existing flat categories are migrated automatically and keep their current widge
 [View Live Demo](https://goalflo-v1.vercel.app/)
 
 ## Copyright
-Copyright © 2026 Goalflo. All rights reserved.
+Copyright © 2026 Goalflo. All rights reserved. See [LICENSE](./LICENSE) for reuse restrictions.
