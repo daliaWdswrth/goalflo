@@ -68,9 +68,11 @@ export const useStorage = (activeCategory) => {
   const saveWidgets = async (newWidgets) => {
     try {
       const widgetsKey = `widgets_${activeCategory}`;
-      await window.storage.set(widgetsKey, JSON.stringify(newWidgets));
+      const result = await window.storage.set(widgetsKey, JSON.stringify(newWidgets));
+      return !!result;
     } catch (error) {
       console.error('Error saving widgets:', error);
+      return false;
     }
   };
 

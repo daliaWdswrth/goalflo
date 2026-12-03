@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Bookmark, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, CircleCheck, Flame, Flag, FolderOpen, NotebookPen, Smile, Sparkles, Target } from 'lucide-react';
+import { Bookmark, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, CircleCheck, Clock3, Flame, Flag, FolderOpen, NotebookPen, Smile, Sparkles, Target } from 'lucide-react';
 import { WIDGET_TYPES } from '../config/widgetConfig';
 import { flattenCategories } from '../utils/categoryUtils';
-import { getLocalDateKey } from '../utils/dateUtils';
+import { formatDateKey, getLocalDateKey } from '../utils/dateUtils';
 
 const emptyStats = () => ({
   widgets: 0,
@@ -353,15 +353,133 @@ const ActivityHeatmap = ({ activityByDate, theme }) => {
   );
 };
 
+const getTaskDueLabel = (dueDate, today) => {
+  if (!dueDate) return { text: 'no due date', tone: 'neutral' };
+  if (dueDate < today) return { text: `overdue · ${formatDateKey(dueDate)}`, tone: 'overdue' };
+  if (dueDate === today) return { text: 'due today', tone: 'today' };
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (dueDate === getLocalDateKey(tomorrow)) return { text: 'tomorrow', tone: 'upcoming' };
+  return { text: formatDateKey(dueDate), tone: 'upcoming' };
+};
+
+const HomeTaskBoard = ({
+  categories,
+  widgetsById,
+  onToggleTask,
+  onSelectCategory,
+  onSelectSubcategory,
+  theme
+}) => {
+  const today = getLocalDateKey();
+  const taskGroupsFor = (categoryId) => (widgetsById[categoryId] || [])
+    .filter(widget => widget.type === WIDGET_TYPES.CHECKLIST)
+    .flatMap(widget => (widget.data?.items || [])
+      .filter(task => !task.completed)
+      .map(task => ({ widgetId: widget.id, task })))
+    .sort((left, right) => {
+      if (!left.task.dueDate) return right.task.dueDate ? 1 : 0;
+      if (!right.task.dueDate) return -1;
+      return left.task.dueDate.localeCompare(right.task.dueDate);
+    });
+
+  const renderTasks = (categoryId, tasks) => (
+    tasks.length ? (
+      <ul className="space-y-2">
+        {tasks.map(({ widgetId, task }) => {
+          const due = getTaskDueLabel(task.dueDate, today);
+          const dueClass = due.tone === 'overdue'
+            ? theme === 'dark' ? 'bg-red-950 text-red-200 border-red-800' : 'bg-red-100 text-red-800 border-red-300'
+            : due.tone === 'today'
+              ? theme === 'dark' ? 'bg-amber-950 text-amber-200 border-amber-800' : 'bg-amber-100 text-amber-900 border-amber-300'
+              : theme === 'dark' ? 'bg-gray-800 text-gray-200 border-gray-600' : 'bg-gray-100 text-gray-700 border-gray-300';
+          return (
+            <li key={`${widgetId}-${task.id}`} className={`flex min-w-0 items-start gap-3 rounded-lg border p-3 ${theme === 'dark' ? 'border-gray-600 bg-gray-800' : 'border-gray-200 bg-white'}`}>
+              <input
+                type="checkbox"
+                checked={false}
+                onChange={() => onToggleTask(categoryId, widgetId, task.id)}
+                aria-label={`Mark task complete: ${task.text}`}
+                className="mt-1 h-4 w-4 flex-shrink-0 accent-blue-600"
+              />
+              <span className="min-w-0 flex-1 break-words font-medium">{task.text}</span>
+              <span className={`flex-shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold ${dueClass}`}>
+                {due.text}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    ) : <p className="text-sm text-gray-500">No open tasks.</p>
+  );
+
+  return (
+    <section className={`rounded-xl border-2 p-5 md:p-6 ${theme === 'dark' ? 'bg-gray-900 border-gray-700' : 'bg-white/80 border-amber-200'}`}>
+      <div className="mb-5 flex items-center gap-3">
+        <div className={`rounded-lg p-2 ${theme === 'dark' ? 'bg-blue-950 text-blue-200' : 'bg-blue-100 text-blue-800'}`}>
+          <Clock3 size={20} />
+        </div>
+        <div>
+          <h2 className="text-xl font-black">your day</h2>
+          <p className="text-sm text-gray-500">Open tasks and due dates, grouped by category. Check a task off here to update its list.</p>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        {categories.map(category => {
+          const majorTasks = taskGroupsFor(category.id);
+          const subcategoryTasks = category.subcategories.map(subcategory => ({
+            ...subcategory,
+            tasks: taskGroupsFor(subcategory.id)
+          }));
+          const hasTasks = majorTasks.length || subcategoryTasks.some(subcategory => subcategory.tasks.length);
+
+          return (
+            <details key={category.id} open className={`rounded-lg border-2 p-4 ${theme === 'dark' ? 'border-gray-700 bg-gray-950/60' : 'border-gray-200 bg-white'}`}>
+              <summary className="cursor-pointer list-none">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="text-lg font-black">{category.name}</span>
+                  <span className="text-xs font-semibold text-gray-500">{hasTasks ? 'open tasks' : 'all clear'}</span>
+                </span>
+              </summary>
+              <div className="mt-4 space-y-4">
+                <div>
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">
+                    <button onClick={() => onSelectCategory(category.id)} className="hover:text-blue-500">{category.name} dashboard</button>
+                  </p>
+                  {renderTasks(category.id, majorTasks)}
+                </div>
+                {subcategoryTasks.map(subcategory => (
+                  <div key={subcategory.id} className={`border-l-2 pl-4 ${theme === 'dark' ? 'border-blue-700' : 'border-blue-200'}`}>
+                    <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">
+                      <button onClick={() => onSelectSubcategory(subcategory.id)} className="hover:text-blue-500">
+                        {subcategory.name}
+                      </button>
+                    </p>
+                    {renderTasks(subcategory.id, subcategory.tasks)}
+                  </div>
+                ))}
+              </div>
+            </details>
+          );
+        })}
+        {!categories.length && <p className="text-sm text-gray-500">Add a major category to organize your tasks.</p>}
+      </div>
+    </section>
+  );
+};
+
 export const Dashboard = ({
   categories,
   scopeCategoryId = null,
   onSelectCategory,
   onSelectSubcategory,
   onOpenCategoryWidgets,
+  onToggleTask,
   theme
 }) => {
   const [statsById, setStatsById] = useState({});
+  const [widgetsById, setWidgetsById] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [collapsedSubcategories, setCollapsedSubcategories] = useState(() => new Set());
 
@@ -386,15 +504,16 @@ export const Dashboard = ({
           if (!Array.isArray(widgets)) {
             throw new Error(`Invalid widget data for category "${category.name}"`);
           }
-          return [category.id, summarizeWidgets(widgets)];
+          return [category.id, widgets, summarizeWidgets(widgets)];
         } catch (error) {
           console.error(`Error loading dashboard stats for ${category.name}:`, error);
-          return [category.id, emptyStats()];
+          return [category.id, [], emptyStats()];
         }
       }));
 
       if (isCurrent) {
-        setStatsById(Object.fromEntries(entries));
+        setWidgetsById(Object.fromEntries(entries.map(([id, widgets]) => [id, widgets])));
+        setStatsById(Object.fromEntries(entries.map(([id, , stats]) => [id, stats])));
         setIsLoading(false);
       }
     };
@@ -418,6 +537,23 @@ export const Dashboard = ({
       (aggregate, category) => addStats(aggregate, aggregateCategory(category)),
       emptyStats()
     );
+  const handleTaskToggle = async (categoryId, widgetId, taskId) => {
+    const categoryWidgets = widgetsById[categoryId] || [];
+    const nextWidgets = categoryWidgets.map(widget => widget.id === widgetId
+      ? {
+        ...widget,
+        data: {
+          ...widget.data,
+          items: (widget.data?.items || []).map(task => task.id === taskId
+            ? { ...task, completed: !task.completed }
+            : task)
+        }
+      }
+      : widget);
+    if (!await onToggleTask(categoryId, widgetId, taskId)) return;
+    setWidgetsById(current => ({ ...current, [categoryId]: nextWidgets }));
+    setStatsById(current => ({ ...current, [categoryId]: summarizeWidgets(nextWidgets) }));
+  };
   const cardClass = theme === 'dark'
     ? 'bg-gray-900 border-gray-700'
     : 'bg-white/80 border-amber-200';
@@ -432,14 +568,14 @@ export const Dashboard = ({
           <h1 className="text-3xl md:text-4xl font-black mt-1">
             {scopeCategory ? `${scopeCategory.name} overview` : 'dashboard'}
           </h1>
-          <p className={`mt-2 ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
+          <p className={`mt-2 ${theme === 'dark' ? 'text-gray-300' : 'text-gray-600'}`}>
             {scopeCategory
               ? `Progress across ${scopeCategory.name} and its subcategories.`
-              : 'A snapshot of your progress across every category.'}
+              : 'A full-year activity view and a task list for every part of your life.'}
           </p>
         </div>
 
-        <section className="mb-4">
+        {scopeCategory && <section className="mb-4">
           <h2 className="sr-only">Progress at a glance</h2>
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
             <ProgressMetric icon={Target} label="goals reached" completed={total.completedGoals} total={total.goals} theme={theme} />
@@ -457,13 +593,22 @@ export const Dashboard = ({
             <CountPill icon={FolderOpen} label="projects" value={total.projects} theme={theme} />
             <CountPill icon={Smile} label="mood check-ins" value={total.moodCheckIns} theme={theme} />
           </div>
-        </section>
+        </section>}
 
         {!isLoading && <ActivityHeatmap activityByDate={total.activityByDate} theme={theme} />}
 
         {isLoading ? (
           <p className="text-center py-12 text-gray-500">loading your stats...</p>
-        ) : !scopeCategory && categories.length === 0 ? (
+        ) : !scopeCategory ? (
+          <HomeTaskBoard
+            categories={categories}
+            widgetsById={widgetsById}
+            onToggleTask={handleTaskToggle}
+            onSelectCategory={onSelectCategory}
+            onSelectSubcategory={onSelectSubcategory}
+            theme={theme}
+          />
+        ) : categories.length === 0 ? (
           <div className={`rounded-xl border-2 p-8 text-center ${cardClass}`}>
             <p className="font-bold mb-4">Add a major category to start organizing your widgets.</p>
           </div>

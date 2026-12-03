@@ -9,6 +9,7 @@ import { BookmarksPreview } from './previews/bookmarksPreview';
 import { HabitTrackerPreview } from './previews/habitTrackerPreview';
 import { ProjectMilestonesPreview } from './previews/projectMilestonesPreview';
 import { MoodTrackerPreview } from './previews/moodTrackerPreview';
+import { StickyNotesPreview } from './previews/stickyNotesPreview';
 
 export const WidgetPreview = ({ widget, theme }) => {
   switch(widget.type) {
@@ -30,6 +31,8 @@ export const WidgetPreview = ({ widget, theme }) => {
       return <ProjectMilestonesPreview data={widget.data} theme={theme} />;
     case WIDGET_TYPES.MOOD_TRACKER:
       return <MoodTrackerPreview data={widget.data} theme={theme} />;
+    case WIDGET_TYPES.STICKY_NOTES:
+      return <StickyNotesPreview data={widget.data} theme={theme} />;
     default:
       return null;
   }

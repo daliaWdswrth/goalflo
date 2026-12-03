@@ -19,6 +19,7 @@ import { SettingsModal } from './components/settingsModal';
 import { Dashboard } from './components/dashboard';
 import { MobileCategoryPicker } from './components/mobileCategoryPicker';
 import { createCategoryId, flattenCategories } from './utils/categoryUtils';
+import { createId } from './utils/idUtils';
 
 const MAX_WIDGETS_PER_CATEGORY = Object.keys(WIDGET_CONFIG).length;
 
@@ -30,7 +31,10 @@ const HabitTrackerApp = () => {
   const [expandedCategoryIds, setExpandedCategoryIds] = useState(() => new Set());
   const [majorWidgetsReturnId, setMajorWidgetsReturnId] = useState(null);
   const [expandedWidget, setExpandedWidget] = useState(null);
+  const [draggedWidgetId, setDraggedWidgetId] = useState(null);
   const [showAddWidget, setShowAddWidget] = useState(false);
+  const [isSelectingWidgets, setIsSelectingWidgets] = useState(false);
+  const [selectedWidgetIds, setSelectedWidgetIds] = useState([]);
   const [showSettings, setShowSettings] = useState(false);
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -38,6 +42,7 @@ const HabitTrackerApp = () => {
   const [showDevNotes, setShowDevNotes] = useState(false);
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [showDeleteCategoryModal, setShowDeleteCategoryModal] = useState(false);
+  const [categorySearch, setCategorySearch] = useState('');
   const [showRenameCategoryModal, setShowRenameCategoryModal] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryType, setNewCategoryType] = useState('major');
@@ -63,8 +68,20 @@ const HabitTrackerApp = () => {
   const activeCategoryDetails = flatCategories.find(category => category.id === activeCategory);
   const activeCategoryName = activeCategoryDetails?.name || activeCategory;
   const categoryBeingEdited = flatCategories.find(category => category.id === categoryToRename);
+  const visibleDeleteCategories = flatCategories.filter(category => {
+    const categoryPath = category.parentName
+      ? `${category.parentName} / ${category.name}`
+      : category.name;
+    return categoryPath.toLowerCase().includes(categorySearch.trim().toLowerCase());
+  });
+
+  const clearWidgetSelection = () => {
+    setIsSelectingWidgets(false);
+    setSelectedWidgetIds([]);
+  };
 
   const selectDashboard = () => {
+    clearWidgetSelection();
     setIsDashboard(true);
     setIsMajorOverview(false);
     setMajorWidgetsReturnId(null);
@@ -72,6 +89,7 @@ const HabitTrackerApp = () => {
   };
 
   const selectMajorCategory = (categoryId) => {
+    clearWidgetSelection();
     setActiveCategory(categoryId);
     setIsDashboard(false);
     setIsMajorOverview(true);
@@ -81,6 +99,7 @@ const HabitTrackerApp = () => {
   };
 
   const selectCategoryWidgets = (categoryId) => {
+    clearWidgetSelection();
     setActiveCategory(categoryId);
     setIsDashboard(false);
     setIsMajorOverview(false);
@@ -114,26 +133,30 @@ const HabitTrackerApp = () => {
   }, []);
 
   // Widget management functions
-  const addWidget = (type) => {
-    if (widgets.length >= MAX_WIDGETS_PER_CATEGORY) return;
-    
-    if (widgets.some(w => w.type === type)) {
-      alert('you already have this widget in this category!');
-      return;
+  const addWidgets = async (types) => {
+    const remainingSlots = Math.max(0, MAX_WIDGETS_PER_CATEGORY - widgets.length);
+    const typesToAdd = [...new Set(types)]
+      .filter(type => WIDGET_CONFIG[type] && !widgets.some(widget => widget.type === type))
+      .slice(0, remainingSlots);
+    if (typesToAdd.length === 0) return false;
+
+    const newWidgets = [
+      ...widgets,
+      ...typesToAdd.map(type => ({
+        id: createId(),
+        type,
+        cols: WIDGET_CONFIG[type].minCols,
+        rows: WIDGET_CONFIG[type].minRows,
+        data: initializeWidgetData(type)
+      }))
+    ];
+    if (!await saveWidgets(newWidgets)) {
+      alert('widgets could not be saved. no changes were applied.');
+      return false;
     }
-    
-    const newWidget = {
-      id: Date.now().toString(),
-      type,
-      cols: WIDGET_CONFIG[type].minCols,
-      rows: WIDGET_CONFIG[type].minRows,
-      data: initializeWidgetData(type)
-    };
-    
-    const newWidgets = [...widgets, newWidget];
     setWidgets(newWidgets);
-    saveWidgets(newWidgets);
     setShowAddWidget(false);
+    return true;
   };
 
   const updateWidget = (id, newData) => {
@@ -150,6 +173,101 @@ const HabitTrackerApp = () => {
     saveWidgets(newWidgets);
     setExpandedWidget(null);
   };
+
+  const toggleWidgetSelection = (id) => {
+    setSelectedWidgetIds(current => current.includes(id)
+      ? current.filter(selectedId => selectedId !== id)
+      : [...current, id]);
+  };
+
+  const deleteSelectedWidgets = async () => {
+    const selectedWidgets = widgets.filter(widget => selectedWidgetIds.includes(widget.id));
+    if (selectedWidgets.length === 0) return;
+    const names = selectedWidgets.map(widget => WIDGET_CONFIG[widget.type]?.label || widget.type).join(', ');
+    if (!confirm(`delete ${selectedWidgets.length} selected widget${selectedWidgets.length === 1 ? '' : 's'} (${names})?`)) return;
+
+    const newWidgets = widgets.filter(widget => !selectedWidgetIds.includes(widget.id));
+    if (!await saveWidgets(newWidgets)) {
+      alert('widgets could not be deleted because the changes could not be saved.');
+      return;
+    }
+    setWidgets(newWidgets);
+    clearWidgetSelection();
+  };
+
+  const reorderWidgets = async (draggedId, targetId) => {
+    if (!draggedId || draggedId === targetId) return;
+    const newWidgets = [...widgets];
+    const fromIndex = newWidgets.findIndex(widget => widget.id === draggedId);
+    const targetIndex = newWidgets.findIndex(widget => widget.id === targetId);
+    if (fromIndex < 0 || targetIndex < 0) return;
+    const [dragged] = newWidgets.splice(fromIndex, 1);
+    newWidgets.splice(targetIndex, 0, dragged);
+    if (!await saveWidgets(newWidgets)) {
+      alert('widget order could not be saved.');
+      return;
+    }
+    setWidgets(newWidgets);
+  };
+
+  const toggleDashboardTask = async (categoryId, widgetId, taskId) => {
+    try {
+      const key = `widgets_${categoryId}`;
+      const result = await window.storage.get(key);
+      if (!result) throw new Error('Could not load this category’s widgets.');
+      const categoryWidgets = JSON.parse(result.value);
+      const updatedWidgets = categoryWidgets.map(widget => widget.id === widgetId
+        ? {
+          ...widget,
+          data: {
+            ...widget.data,
+            items: (widget.data?.items || []).map(item => item.id === taskId
+              ? { ...item, completed: !item.completed }
+              : item)
+          }
+        }
+        : widget);
+      const saved = await window.storage.set(key, JSON.stringify(updatedWidgets));
+      if (!saved) throw new Error('Could not save this task’s updated status.');
+      return true;
+    } catch (error) {
+      console.error('Dashboard task update error:', error);
+      alert(error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  };
+
+  const renderWidgetCard = (widget, wrapperClass = 'break-inside-avoid mb-4') => (
+    <div
+      key={widget.id}
+      className={wrapperClass}
+      onDragOver={event => {
+        if (draggedWidgetId && !isSelectingWidgets) event.preventDefault();
+      }}
+      onDrop={event => {
+        event.preventDefault();
+        if (!isSelectingWidgets) reorderWidgets(draggedWidgetId, widget.id);
+        setDraggedWidgetId(null);
+      }}
+    >
+      <WidgetCard
+        widget={widget}
+        onClick={() => isSelectingWidgets
+          ? toggleWidgetSelection(widget.id)
+          : setExpandedWidget(widget.id)}
+        selectionMode={isSelectingWidgets}
+        selected={selectedWidgetIds.includes(widget.id)}
+        onToggleSelection={() => toggleWidgetSelection(widget.id)}
+        onDragStart={(event, id) => {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', id);
+          setDraggedWidgetId(id);
+        }}
+        onDragEnd={() => setDraggedWidgetId(null)}
+        theme={theme}
+      />
+    </div>
+  );
 
   // Category management functions
   const addCategory = (parentId = null) => {
@@ -200,6 +318,7 @@ const HabitTrackerApp = () => {
   };
 
   const deleteCategory = () => {
+    setCategorySearch('');
     setShowDeleteCategoryModal(true);
   };
 
@@ -483,7 +602,7 @@ const HabitTrackerApp = () => {
   }
 
   return (
-    <div className={`min-h-screen ${bgClass} ${textClass} transition-colors duration-500`}>
+    <div className={`app-shell min-h-screen ${bgClass} ${textClass} transition-colors duration-500`} data-theme={theme}>
       {/* Desktop Layout */}
       {!isMobile ? (
         <div className="flex h-screen overflow-hidden">
@@ -519,6 +638,7 @@ const HabitTrackerApp = () => {
                 onSelectCategory={selectMajorCategory}
                 onSelectSubcategory={selectCategoryWidgets}
                 onOpenCategoryWidgets={openMajorCategoryWidgets}
+                onToggleTask={toggleDashboardTask}
                 theme={theme}
               />
             ) : expandedWidget ? (
@@ -622,33 +742,50 @@ const HabitTrackerApp = () => {
                         )}
                         <h2 className="text-4xl font-black">{activeCategoryName}</h2>
                       </div>
-                      {widgets.length < MAX_WIDGETS_PER_CATEGORY && (
-                        <button
-                          onClick={() => setShowAddWidget(true)}
-                          className={`px-6 py-3 rounded-lg border-2 font-bold transition-all
-                            shadow-[3px_3px_0px_0px_rgba(0,0,0,0.1)]
-                            hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,0.15)] hover:translate-x-[-1px] hover:translate-y-[-1px]
-                            ${theme === 'dark' 
-                              ? 'bg-blue-600 border-blue-400 text-white' 
-                              : 'bg-lime-100 border-lime-300 text-lime-900'
-                            }`}
-                        >
-                          + add widget
-                        </button>
-                      )}
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {widgets.length > 0 && (isSelectingWidgets ? (
+                          <>
+                            <span className="self-center text-sm text-gray-500">{selectedWidgetIds.length} selected</span>
+                            <button
+                              onClick={deleteSelectedWidgets}
+                              disabled={!selectedWidgetIds.length}
+                              className="px-4 py-2 rounded-lg border-2 border-red-500 bg-red-600 text-white font-bold disabled:opacity-50"
+                            >
+                              delete selected
+                            </button>
+                            <button
+                              onClick={clearWidgetSelection}
+                              className={`px-4 py-2 rounded-lg border-2 font-bold ${theme === 'dark' ? 'border-gray-500 hover:bg-gray-800' : 'border-gray-300 hover:bg-gray-100'}`}
+                            >
+                              cancel
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setSelectedWidgetIds([]);
+                              setIsSelectingWidgets(true);
+                            }}
+                            className={`px-4 py-2 rounded-lg border-2 font-bold ${theme === 'dark' ? 'border-gray-500 hover:bg-gray-800' : 'border-gray-300 hover:bg-gray-100'}`}
+                          >
+                            select widgets
+                          </button>
+                        ))}
+                        {widgets.length < MAX_WIDGETS_PER_CATEGORY && (
+                          <button
+                            onClick={() => setShowAddWidget(true)}
+                            className={`px-6 py-3 rounded-lg border-2 font-bold transition-all shadow-[3px_3px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,0.15)] hover:translate-x-[-1px] hover:translate-y-[-1px]
+                              ${theme === 'dark' ? 'bg-blue-600 border-blue-400 text-white' : 'bg-lime-100 border-lime-300 text-lime-900'}`}
+                          >
+                            + add widgets
+                          </button>
+                        )}
+                      </div>
                     </div>
                     
                     <div className="flex-1 overflow-y-auto px-8 pb-8">
                       <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4">
-                        {widgets.map(widget => (
-                          <div key={widget.id} className="break-inside-avoid mb-4">
-                            <WidgetCard
-                              widget={widget}
-                              onClick={() => setExpandedWidget(widget.id)}
-                              theme={theme}
-                            />
-                          </div>
-                        ))}
+                        {widgets.map(widget => renderWidgetCard(widget))}
                       </div>
                     </div>
                   </div>
@@ -740,6 +877,7 @@ const HabitTrackerApp = () => {
                 onSelectCategory={selectMajorCategory}
                 onSelectSubcategory={selectCategoryWidgets}
                 onOpenCategoryWidgets={openMajorCategoryWidgets}
+                onToggleTask={toggleDashboardTask}
                 theme={theme}
               />
             ) : widgets.length === 0 ? (
@@ -762,41 +900,47 @@ const HabitTrackerApp = () => {
               </div>
             ) : (
               <>
-                {widgets.map(widget => (
-                  <div
-                    key={widget.id}
-                    onClick={() => setExpandedWidget(widget.id)}
-                    className={`${cardClass} border-2 p-4 rounded-2xl cursor-pointer hover:shadow-lg transition-all`}
-                  >
-                    <div className="mb-3">
-                      <div className="flex items-center gap-2 mb-2">
-                        {React.createElement(WIDGET_CONFIG[widget.type].icon, { 
-                          size: 20,
-                          className: WIDGET_CONFIG[widget.type].textColor
-                        })}
-                        <h3 className="font-bold">{WIDGET_CONFIG[widget.type].label}</h3>
-                      </div>
-                      <div className={`h-1 rounded-full ${WIDGET_CONFIG[widget.type].color}`} />
-                    </div>
-                    <WidgetCard
-                      widget={widget}
-                      onClick={() => setExpandedWidget(widget.id)}
-                      theme={theme}
-                    />
-                  </div>
-                ))}
-                {widgets.length < MAX_WIDGETS_PER_CATEGORY && (
-                  <button
-                    onClick={() => setShowAddWidget(true)}
-                    className={`w-full py-6 border-2 border-dashed rounded-2xl transition-all ${
-                      theme === 'dark' 
-                        ? 'border-gray-700 hover:border-purple-500 text-gray-500 hover:text-purple-500' 
-                        : 'border-gray-300 hover:border-purple-400 text-gray-400 hover:text-purple-600'
-                    }`}
-                  >
-                    <Plus size={32} className="mx-auto" />
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {isSelectingWidgets ? (
+                    <>
+                      <span className="text-sm text-gray-500">{selectedWidgetIds.length} selected</span>
+                      <button
+                        onClick={deleteSelectedWidgets}
+                        disabled={!selectedWidgetIds.length}
+                        className="px-3 py-2 rounded-lg border-2 border-red-500 bg-red-600 text-white font-bold disabled:opacity-50"
+                      >
+                        delete selected
+                      </button>
+                      <button
+                        onClick={clearWidgetSelection}
+                        className={`px-3 py-2 rounded-lg border-2 font-bold ${theme === 'dark' ? 'border-gray-500' : 'border-gray-300'}`}
+                      >
+                        cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        setSelectedWidgetIds([]);
+                        setIsSelectingWidgets(true);
+                      }}
+                      className={`px-3 py-2 rounded-lg border-2 font-bold ${theme === 'dark' ? 'border-gray-500' : 'border-gray-300'}`}
+                    >
+                      select widgets
+                    </button>
+                  )}
+                  {widgets.length < MAX_WIDGETS_PER_CATEGORY && (
+                    <button
+                      onClick={() => setShowAddWidget(true)}
+                      className={`px-4 py-2 rounded-lg border-2 font-bold ${theme === 'dark' ? 'bg-blue-600 border-blue-400 text-white' : 'bg-blue-200 border-blue-300 text-blue-900'}`}
+                    >
+                      + add widgets
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-4">
+                  {widgets.map(widget => renderWidgetCard(widget, ''))}
+                </div>
               </>
             )}
           </div>
@@ -822,7 +966,7 @@ const HabitTrackerApp = () => {
         showAddWidget={showAddWidget}
         setShowAddWidget={setShowAddWidget}
         widgets={widgets}
-        addWidget={addWidget}
+        addWidgets={addWidgets}
         theme={theme}
         cardClass={cardClass}
       />
@@ -911,26 +1055,44 @@ const HabitTrackerApp = () => {
       {/* Delete Category Modal */}
       {showDeleteCategoryModal && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-40 p-4">
-          <div className={`${cardClass} rounded-lg border-2 p-6 max-w-sm w-full shadow-[4px_4px_0px_0px_rgba(0,0,0,0.2)]`}>
+          <div className={`${cardClass} rounded-lg border-2 p-6 max-w-lg w-full shadow-[4px_4px_0px_0px_rgba(0,0,0,0.2)]`}>
             <h3 className="text-xl font-black mb-4">delete category</h3>
-            <p className="text-sm mb-4">select a category to delete:</p>
-            <div className="space-y-2 mb-4 max-h-60 overflow-y-auto">
-              {flatCategories.map(cat => (
+            <label htmlFor="delete-category-search" className="sr-only">Search categories</label>
+            <input
+              id="delete-category-search"
+              type="search"
+              value={categorySearch}
+              onChange={event => setCategorySearch(event.target.value)}
+              placeholder="search categories..."
+              autoFocus
+              className={`w-full px-4 py-2.5 rounded-lg border-2 mb-3 ${
+                theme === 'dark' ? 'bg-gray-800 border-gray-600 text-white placeholder:text-gray-300' : 'bg-white border-gray-300'
+              }`}
+            />
+            <p className="text-sm mb-3">select a category to delete:</p>
+            <div className="space-y-2 mb-4 max-h-72 overflow-y-auto">
+              {visibleDeleteCategories.map(cat => (
                 <button
                   key={cat.id}
                   onClick={() => handleDeleteCategory(cat.id)}
                   className={`w-full text-left px-4 py-3 rounded-lg border-2 font-bold transition-all ${
                     theme === 'dark' 
-                      ? 'bg-gray-800 border-gray-600 hover:bg-red-900 hover:border-red-700' 
+                      ? 'bg-gray-800 border-gray-500 hover:bg-red-900 hover:border-red-600'
                       : 'bg-white border-gray-300 hover:bg-red-100 hover:border-red-300'
                   }`}
                 >
                   {cat.parentName ? `${cat.parentName} / ${cat.name}` : cat.name}
                 </button>
               ))}
+              {visibleDeleteCategories.length === 0 && (
+                <p className="text-center text-sm text-gray-500 py-6">no matching categories</p>
+              )}
             </div>
             <button
-              onClick={() => setShowDeleteCategoryModal(false)}
+              onClick={() => {
+                setShowDeleteCategoryModal(false);
+                setCategorySearch('');
+              }}
               className={`w-full py-2 rounded-lg border-2 font-bold transition-all ${
                 theme === 'dark' ? 'bg-gray-700 border-gray-600 hover:bg-gray-600' : 'bg-gray-200 border-gray-300 hover:bg-gray-300'
               }`}

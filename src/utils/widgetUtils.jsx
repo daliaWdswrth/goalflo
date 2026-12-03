@@ -1,6 +1,7 @@
 import React from 'react';
 import { WIDGET_TYPES, WIDGET_CONFIG } from '../config/widgetConfig';
 import { formatDateKey, getLocalDateKey } from './dateUtils';
+import { getHabitScheduleLabel } from './habitUtils';
 
 export const formatCalendarData = (data) => {
   let text = '';
@@ -34,8 +35,14 @@ export const formatHabitTrackerData = (data) => {
   if (habits.length === 0) return 'No habits set yet.\n';
   return habits.map(habit => {
     const dates = habit.completedDates || [];
-    return `Habit: ${habit.name}\nWeekly target: ${habit.weeklyTarget} days\nCheck-ins: ${dates.length}\nDates: ${dates.join(', ') || 'none'}\n`;
+    return `Habit: ${habit.name}\nSchedule: ${getHabitScheduleLabel(habit)}\nCheck-ins: ${dates.length}\nDates: ${dates.join(', ') || 'none'}\n`;
   }).join('\n');
+};
+
+export const formatStickyNotesData = (data) => {
+  const notes = data.notes || [];
+  if (notes.length === 0) return 'No quick ideas saved yet.\n';
+  return notes.map((note, index) => `${index + 1}. ${note.text}\n`).join('\n');
 };
 
 export const formatProjectMilestonesData = (data) => {
@@ -96,9 +103,21 @@ export const formatGoalsData = (data) => {
 export const formatJournalData = (data) => {
   let text = '';
   const entries = data.entries || [];
-  
+  const templates = data.templates || [];
+
+  if (templates.length > 0) {
+    text += `Saved entry templates: ${templates.length}\n`;
+    templates.forEach(template => {
+      text += `  ${template.name}\n`;
+      (template.prompts || '').split('\n').filter(Boolean).forEach(prompt => {
+        text += `    - ${prompt}\n`;
+      });
+    });
+    text += '\n';
+  }
+
   if (entries.length === 0) {
-    text += 'No journal entries yet.\n';
+    text += templates.length ? 'No journal entries yet.\n' : 'No journal entries or templates yet.\n';
   } else {
     text += `Total entries: ${entries.length}\n\n`;
     entries.forEach((entry, index) => {
@@ -110,7 +129,8 @@ export const formatJournalData = (data) => {
         day: 'numeric' 
       })}\n`;
       text += `  ${'-'.repeat(45)}\n`;
-      text += `  ${entry.content.replace(/\n/g, '\n  ')}\n\n`;
+      if (entry.templateName) text += `  Template: ${entry.templateName}\n`;
+      text += `  ${String(entry.content || '').replace(/\n/g, '\n  ')}\n\n`;
     });
   }
   return text;
@@ -133,7 +153,8 @@ export const formatChecklistData = (data) => {
     if (activeTasks.length > 0) {
       text += 'Active Tasks:\n';
       activeTasks.forEach(item => {
-        text += `  ☐ ${item.text}\n`;
+        const dueDate = item.dueDate ? ` (due ${formatDateKey(item.dueDate)})` : '';
+        text += `  ☐ ${item.text}${dueDate}\n`;
       });
       text += '\n';
     }
@@ -182,10 +203,16 @@ export const generateReadableExport = (allData) => {
   text += '='.repeat(60) + '\n\n';
 
   const categoriesData = allData['categories'];
-  const storedCategories = categoriesData ? JSON.parse(categoriesData) : ['personal', 'work', 'health'];
+  let storedCategories;
+  try {
+    storedCategories = categoriesData ? JSON.parse(categoriesData) : ['personal', 'work', 'health'];
+  } catch (error) {
+    storedCategories = [];
+    text += `Warning: Could not read saved categories (${error instanceof Error ? error.message : String(error)}).\n\n`;
+  }
   const categories = storedCategories.map(category => typeof category === 'string'
     ? { id: category, name: category, subcategories: [] }
-    : { ...category, subcategories: category.subcategories || [] });
+    : { ...category, subcategories: Array.isArray(category?.subcategories) ? category.subcategories : [] });
   
   const theme = allData['theme'] || 'light';
   text += `Theme: ${theme}\n\n`;
@@ -193,20 +220,32 @@ export const generateReadableExport = (allData) => {
   const writeCategory = (category, parentName = '') => {
     const widgetsKey = `widgets_${category.id}`;
     const widgetsData = allData[widgetsKey];
+    const subcategories = Array.isArray(category.subcategories) ? category.subcategories : [];
+    const categoryPath = parentName ? `${parentName} / ${category.name}` : category.name;
+    text += '='.repeat(60) + '\n';
+    text += `CATEGORY: ${categoryPath.toUpperCase()}\n`;
+    text += '='.repeat(60) + '\n\n';
 
-    if (widgetsData) {
-      const widgets = JSON.parse(widgetsData);
-      const categoryPath = parentName ? `${parentName} / ${category.name}` : category.name;
-      text += '='.repeat(60) + '\n';
-      text += `CATEGORY: ${categoryPath.toUpperCase()}\n`;
-      text += '='.repeat(60) + '\n\n';
+    if (!widgetsData) {
+      text += 'No widgets in this category.\n\n';
+    } else {
+      let widgets;
+      try {
+        widgets = JSON.parse(widgetsData);
+        if (!Array.isArray(widgets)) throw new Error('Stored widgets are not a list.');
+      } catch (error) {
+        text += `Could not read this category’s widgets: ${error instanceof Error ? error.message : String(error)}\n`;
+        text += 'Use the JSON backup to inspect the original stored data.\n\n';
+        widgets = [];
+      }
 
       widgets.forEach(widget => {
         text += '-'.repeat(50) + '\n';
         text += `Widget: ${WIDGET_CONFIG[widget.type]?.label || widget.type}\n`;
         text += '-'.repeat(50) + '\n';
 
-        switch(widget.type) {
+        try {
+          switch(widget.type) {
           case 'calendar':
             text += formatCalendarData(widget.data);
             break;
@@ -234,13 +273,23 @@ export const generateReadableExport = (allData) => {
           case WIDGET_TYPES.MOOD_TRACKER:
             text += formatMoodTrackerData(widget.data);
             break;
+          case WIDGET_TYPES.STICKY_NOTES:
+            text += formatStickyNotesData(widget.data);
+            break;
+          default:
+            text += `No readable formatter is available for this widget type (${widget.type}).\n`;
+            break;
+          }
+        } catch (error) {
+          text += `Could not format this widget: ${error instanceof Error ? error.message : String(error)}\n`;
+          text += 'Use the JSON backup to inspect the original stored data.\n';
         }
 
         text += '\n';
       });
     }
 
-    category.subcategories.forEach(subcategory => writeCategory(subcategory, category.name));
+    subcategories.forEach(subcategory => writeCategory(subcategory, category.name));
   };
 
   categories.forEach(category => writeCategory(category));
@@ -258,7 +307,7 @@ export const initializeWidgetData = (type) => {
     case WIDGET_TYPES.GOAL_MONITOR:
       return { goals: [] };
     case WIDGET_TYPES.JOURNAL:
-      return { entries: [] };
+      return { entries: [], templates: [] };
     case WIDGET_TYPES.CHECKLIST:
       return { items: [] };
     case WIDGET_TYPES.BOOKMARKS:
@@ -271,6 +320,8 @@ export const initializeWidgetData = (type) => {
       return { projects: [] };
     case WIDGET_TYPES.MOOD_TRACKER:
       return { entries: [] };
+    case WIDGET_TYPES.STICKY_NOTES:
+      return { notes: [] };
     default:
       return {};
   }
@@ -333,7 +384,8 @@ export const exportAllData = async () => {
 
   for (const download of downloads) {
     try {
-      startTextDownload(download.content, download.type, download.filename);
+      const content = download.key === 'textStarted' ? `\uFEFF${download.content}` : download.content;
+      startTextDownload(content, `${download.type};charset=utf-8`, download.filename);
       resultStatus[download.key] = true;
     } catch (error) {
       console.error(`Export download error (${download.filename}):`, error);

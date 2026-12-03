@@ -49,6 +49,19 @@ export const SettingsModal = ({
   // Developer Updates - Edit this section with new updates
   const developerUpdates = [
     {
+      date: "December 2, 2026",
+      version: "v1.6.0",
+      updates: [
+        "★ Make daily planning and widget management easier ★",
+        "✧ Use the home dashboard to review open tasks by category alongside the activity heatmap",
+        "✧ Add or delete multiple widgets at once, then drag widgets to reorder them",
+        "✧ Set optional task due dates and create reusable journal prompt templates",
+        "✧ Search categories when deleting, improve dark-theme contrast, and export readable text backups",
+        "✧ Edit saved resource links, choose varied habit schedules, and capture ideas in color-coded sticky notes",
+        "✧ Give widget previews and editors softer, distinct colors; collapse journal sections to keep entries organized"
+      ]
+    },
+    {
       date: "December 1, 2026",
       version: "v1.5.0",
       updates: [
@@ -220,7 +233,7 @@ export const SettingsModal = ({
                 <section className={`rounded-lg border p-3 ${theme === 'dark' ? 'border-gray-700 bg-gray-900' : 'border-green-200 bg-white/70'}`}>
                   <h4 className="font-black text-sm mb-2">Dashboards &amp; categories</h4>
                   <ul className="list-disc pl-5 space-y-2">
-                    <li>The home dashboard summarizes progress across all categories. Select a category to see its dashboard and subcategories.</li>
+                    <li>The home dashboard keeps the activity heatmap and shows open tasks grouped by major category and subcategory. Select a category to see its dashboard and subcategories.</li>
                     <li>Use the add button by categories to create a major category, or the plus beside a major category to add a subcategory.</li>
                     <li>Collapse major categories in the sidebar, or use the mobile category picker to switch areas.</li>
                     <li>Right-click a category to rename it or change where it is organized. Reorder categories with the drag handle or up/down arrows.</li>
@@ -230,11 +243,11 @@ export const SettingsModal = ({
                 <section className={`rounded-lg border p-3 ${theme === 'dark' ? 'border-gray-700 bg-gray-900' : 'border-green-200 bg-white/70'}`}>
                   <h4 className="font-black text-sm mb-2">Add &amp; use widgets</h4>
                   <ul className="list-disc pl-5 space-y-2">
-                    <li>Choose a category, select “+ add widget,” pick a tracker, then open its card to edit it.</li>
+                    <li>Choose a category, select “+ add widget,” pick one or more trackers, then open a card to edit it. Select cards to delete multiple widgets, or drag a card by its handle to reorder widgets.</li>
                     <li><strong>Calendar:</strong> mark a date with an emoji and optional details. <strong>Goals:</strong> set targets and review completion dates.</li>
-                    <li><strong>Tasks:</strong> manage to-dos; completed items move to a collapsible list. <strong>Journal:</strong> write dated entries.</li>
-                    <li><strong>Resources:</strong> save useful links. <strong>Focus:</strong> track focus areas.</li>
-                    <li><strong>Habits:</strong> set weekly targets and track streaks. <strong>Projects:</strong> add dated milestones. <strong>Mood:</strong> record mood and energy with optional notes.</li>
+                    <li><strong>Tasks:</strong> manage to-dos with optional due dates; completed items move to a collapsible list. <strong>Journal:</strong> write dated entries, reuse prompts, and collapse entry, template, or archive sections.</li>
+                    <li><strong>Resources:</strong> save links and edit their titles or URLs later. <strong>Sticky notes:</strong> capture quick ideas in color-coded cards. <strong>Focus:</strong> track focus areas.</li>
+                    <li><strong>Habits:</strong> choose weekly targets, weekdays, repeat intervals, monthly targets, or dates of the month, then track completions. <strong>Projects:</strong> add dated milestones. <strong>Mood:</strong> record mood and energy with optional notes.</li>
                     <li>The dashboard heatmap shows activity over 52 weeks. Hover a square or use its screen-reader label to see its date and activity count.</li>
                   </ul>
                 </section>

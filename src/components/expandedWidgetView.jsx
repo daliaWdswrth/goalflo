@@ -9,6 +9,7 @@ import { BookmarksEditor } from '../widgets/editors/bookmarksEditor';
 import { HabitTrackerEditor } from '../widgets/editors/habitTrackerEditor';
 import { ProjectMilestonesEditor } from '../widgets/editors/projectMilestonesEditor';
 import { MoodTrackerEditor } from '../widgets/editors/moodTrackerEditor';
+import { StickyNotesEditor } from '../widgets/editors/stickyNotesEditor';
 
 
 export const ExpandedWidgetView = ({ widget, onClose, onUpdate, onDelete, theme }) => {
@@ -41,6 +42,8 @@ export const ExpandedWidgetView = ({ widget, onClose, onUpdate, onDelete, theme 
         return <ProjectMilestonesEditor {...props} />;
       case WIDGET_TYPES.MOOD_TRACKER:
         return <MoodTrackerEditor {...props} />;
+      case WIDGET_TYPES.STICKY_NOTES:
+        return <StickyNotesEditor {...props} />;
       default:
         return null;
     }
@@ -73,7 +76,7 @@ return (
     </div>
     
     {/* Content */}
-    <div className="flex-1 overflow-y-auto p-6 min-h-0">
+    <div className={`flex-1 overflow-y-auto border-l-4 p-6 min-h-0 ${config.accentBorder} ${theme === 'dark' ? config.darkSurface : config.lightSurface}`}>
       {renderEditor()}
     </div>
   </div>

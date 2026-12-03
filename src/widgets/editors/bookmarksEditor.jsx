@@ -1,21 +1,40 @@
 import React from 'react';
 import { useState } from 'react';
-import { Bookmark } from 'lucide-react';
+import { Bookmark, Pencil } from 'lucide-react';
+import { createId } from '../../utils/idUtils';
 
 export const BookmarksEditor = ({ data, onUpdate, theme, inputClass }) => {
   const [newLink, setNewLink] = useState({ title: '', url: '' });
+  const [editingLinkId, setEditingLinkId] = useState(null);
+  const [editingLink, setEditingLink] = useState({ title: '', url: '' });
+  const links = data.links || [];
 
   const addLink = () => {
-    if (newLink.title && newLink.url) {
-      const links = [...(data.links || []), { ...newLink, id: Date.now() }];
-      onUpdate({ ...data, links });
+    if (newLink.title.trim() && newLink.url.trim()) {
+      onUpdate({ ...data, links: [...links, { ...newLink, title: newLink.title.trim(), url: newLink.url.trim(), id: createId() }] });
       setNewLink({ title: '', url: '' });
     }
   };
 
+  const startEditing = (link) => {
+    setEditingLinkId(link.id);
+    setEditingLink({ title: link.title, url: link.url });
+  };
+
+  const saveLink = () => {
+    if (!editingLink.title.trim() || !editingLink.url.trim()) return;
+    onUpdate({
+      ...data,
+      links: links.map(link => link.id === editingLinkId
+        ? { ...link, title: editingLink.title.trim(), url: editingLink.url.trim() }
+        : link)
+    });
+    setEditingLinkId(null);
+  };
+
   const deleteLink = (id) => {
-    const links = data.links.filter(link => link.id !== id);
-    onUpdate({ ...data, links });
+    onUpdate({ ...data, links: links.filter(link => link.id !== id) });
+    if (editingLinkId === id) setEditingLinkId(null);
   };
 
   return (
@@ -49,29 +68,75 @@ export const BookmarksEditor = ({ data, onUpdate, theme, inputClass }) => {
       </div>
 
       <div className="space-y-2">
-        {(data.links || []).map(link => (
+        {links.map(link => (
           <div
             key={link.id}
-            className={`flex items-center gap-3 p-3 rounded-lg border-2 ${theme === 'dark' ? 'bg-gray-800/50 border-gray-700' : 'bg-white border-gray-200'}`}
+            className={`flex items-start gap-3 p-3 rounded-lg border-2 ${theme === 'dark' ? 'bg-amber-950/20 border-amber-800' : 'bg-amber-50 border-amber-200'}`}
           >
             <Bookmark size={18} className="text-yellow-600 flex-shrink-0" />
-            <div className="flex-1 min-w-0">
-              <a
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-blue-500 hover:underline font-medium block truncate"
-              >
-                {link.title}
-              </a>
-              <p className="text-xs text-gray-500 truncate mt-0.5">{link.url}</p>
-            </div>
-            <button
-              onClick={() => deleteLink(link.id)}
-              className="text-red-500 hover:text-red-600 transition-colors flex-shrink-0 font-bold text-lg"
-            >
-              ×
-            </button>
+            {editingLinkId === link.id ? (
+              <div className="flex-1 min-w-0 space-y-2">
+                <input
+                  type="text"
+                  value={editingLink.title}
+                  onChange={event => setEditingLink(current => ({ ...current, title: event.target.value }))}
+                  aria-label="Edit resource title"
+                  className={`w-full px-3 py-2 rounded-lg border-2 ${inputClass}`}
+                />
+                <input
+                  type="url"
+                  value={editingLink.url}
+                  onChange={event => setEditingLink(current => ({ ...current, url: event.target.value }))}
+                  aria-label="Edit resource URL"
+                  className={`w-full px-3 py-2 rounded-lg border-2 ${inputClass}`}
+                />
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setEditingLinkId(null)} className={`rounded border-2 px-3 py-1.5 text-sm font-bold ${theme === 'dark' ? 'border-gray-600' : 'border-gray-300'}`}>
+                    cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveLink}
+                    disabled={!editingLink.title.trim() || !editingLink.url.trim()}
+                    className="rounded border-2 border-amber-500 bg-amber-500 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-50"
+                  >
+                    save
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex-1 min-w-0">
+                  <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block truncate font-medium text-blue-600 hover:underline"
+                  >
+                    {link.title}
+                  </a>
+                  <p className="mt-0.5 truncate text-xs text-gray-500">{link.url}</p>
+                </div>
+                <div className="flex flex-shrink-0 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startEditing(link)}
+                    aria-label={`Edit ${link.title}`}
+                    className={`rounded border-2 border-amber-500 px-2 py-1 ${theme === 'dark' ? 'text-amber-300 hover:bg-amber-950' : 'text-amber-700 hover:bg-amber-100'}`}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteLink(link.id)}
+                    aria-label={`Delete ${link.title}`}
+                    className="text-lg font-bold text-red-500 transition-colors hover:text-red-600"
+                  >
+                    ×
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         ))}
       </div>

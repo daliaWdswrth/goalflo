@@ -16,3 +16,33 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+.app-shell[data-theme='dark'] [class~='text-gray-400'] {
+  color: #cbd5e1;
+}
+
+.app-shell[data-theme='dark'] [class~='text-gray-500'] {
+  color: #d1d5db;
+}
+
+.app-shell[data-theme='dark'] [class~='text-gray-600'] {
+  color: #e5e7eb;
+}
+
+.app-shell[data-theme='dark'] [class~='text-gray-700'] {
+  color: #f3f4f6;
+}
+
+.app-shell[data-theme='dark'] [class~='border-gray-600'] {
+  border-color: #64748b;
+}
+
+.app-shell[data-theme='dark'] [class~='border-gray-700'] {
+  border-color: #475569;
+}
+
+.app-shell[data-theme='dark'] [class~='placeholder:text-gray-400']::placeholder,
+.app-shell[data-theme='dark'] [class~='placeholder:text-gray-500']::placeholder {
+  color: #cbd5e1;
+  opacity: 1;
+}
+

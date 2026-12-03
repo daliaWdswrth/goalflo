@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatDateKey } from '../../utils/dateUtils';
 
 export const ChecklistPreview = ({ data, theme }) => {
   const allItems = data.items || [];
@@ -18,6 +19,11 @@ export const ChecklistPreview = ({ data, theme }) => {
           }`} />
           <span className="text-sm flex-1 break-words leading-relaxed overflow-wrap-anywhere word-break min-w-0" style={{ wordBreak: 'break-word' }}>
             {item.text}
+            {item.dueDate && (
+              <span className={`block text-[10px] font-semibold ${theme === 'dark' ? 'text-amber-200' : 'text-amber-800'}`}>
+                due {formatDateKey(item.dueDate)}
+              </span>
+            )}
           </span>
         </div>
       ))}
