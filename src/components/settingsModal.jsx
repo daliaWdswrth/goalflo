@@ -49,51 +49,56 @@ export const SettingsModal = ({
   // Developer Updates - Edit this section with new updates
   const developerUpdates = [
     {
+      date: "December 3, 2026",
+      version: "v1.7.0",
+      updates: [
+        "Customize any major category or subcategory with a sidebar color and emoji.",
+        "View scheduled habits and dated tasks, milestones, calendar notes, journal entries, mood check-ins, and completed goals in the dashboard calendar.",
+        "Collapse the calendar below the activity heatmap; its summary shows this month's event count and today's or next scheduled item."
+      ]
+    },
+    {
       date: "December 2, 2026",
       version: "v1.6.0",
       updates: [
-        "★ Make daily planning and widget management easier ★",
-        "✧ Use the home dashboard to review open tasks by category alongside the activity heatmap",
-        "✧ Add or delete multiple widgets at once, then drag widgets to reorder them",
-        "✧ Set optional task due dates and create reusable journal prompt templates",
-        "✧ Search categories when deleting, improve dark-theme contrast, and export readable text backups",
-        "✧ Edit saved resource links, choose varied habit schedules, and capture ideas in color-coded sticky notes",
-        "✧ Give widget previews and editors softer, distinct colors; collapse journal sections to keep entries organized"
+        "Review open tasks by category alongside the activity heatmap on the home dashboard.",
+        "Add or delete multiple widgets at once, then drag widgets to reorder them.",
+        "Set optional task due dates and create reusable journal prompt templates.",
+        "Search categories when deleting, improve dark-theme contrast, and export readable text backups.",
+        "Edit saved resource links, choose varied habit schedules, and capture ideas in color-coded sticky notes.",
+        "Give widget previews and editors softer, distinct colors; collapse journal sections to keep entries organized."
       ]
     },
     {
       date: "December 1, 2026",
       version: "v1.5.0",
       updates: [
-        "★ A more complete way to organize and track progress ★",
-        "✧ Organize major categories and subcategories; rename, move, promote, demote, reorder, and collapse them",
-        "✧ Explore home and category dashboards with progress summaries and a full-year activity heatmap",
-        "✧ Track habits, dated project milestones, mood and energy, calendar notes, and goal completion dates",
-        "✧ Review completed goals and tasks in collapsible lists, and collapse subcategory summaries",
-        "✧ Import and export now report completed and partial results more clearly",
-        "✧ Refreshed the in-app guide and improved responsive dashboard layouts"
+        "Organize major categories and subcategories; rename, move, promote, demote, reorder, and collapse them.",
+        "Explore home and category dashboards with progress summaries and a full-year activity heatmap.",
+        "Track habits, dated project milestones, mood and energy, calendar notes, and goal completion dates.",
+        "Review completed goals and tasks in collapsible lists, and collapse subcategory summaries.",
+        "Import and export now report completed and partial results more clearly.",
+        "Refresh the in-app guide and improve responsive dashboard layouts."
       ]
     },
     {
       date: "January 11, 2025",
       version: "v1.1.0",
       updates: [
-        "★ Couple new features + fixes ★",
-        "✧ Added drag-and-drop category reordering",
-        "✧ Added category renaming",
-        "✧ Updated goal widget preview"
+        "Add drag-and-drop category reordering.",
+        "Add category renaming.",
+        "Update the goal widget preview."
       ]
     },
     {
       date: "January 10, 2025",
       version: "v1.0.0",
       updates: [
-        "★ Initial release of goalflo ★",
-        "✧ Added 6 widget types: Calendar, Goals, Journal, Tasks, Resources, and Focus",
-        "✧ Light and dark theme support",
-        "✧ Multiple categories for organization",
-        "✧ Data export and import functionality",
-        "✧ Reset all data option"
+        "Release goalflo with six widget types: Calendar, Goals, Journal, Tasks, Resources, and Focus.",
+        "Add light and dark themes.",
+        "Add multiple categories for organization.",
+        "Add data export and import.",
+        "Add the option to reset all data."
       ]
     }
   ];
@@ -202,7 +207,7 @@ export const SettingsModal = ({
                       <p className="font-bold text-base">{update.version}</p>
                       <p className={`text-xs ${theme === 'dark' ? 'text-gray-500' : 'text-gray-600'}`}>{update.date}</p>
                     </div>
-                    <ul className="space-y-1.5">
+                    <ul className="list-disc space-y-1.5 pl-5">
                       {update.updates.map((item, itemIndex) => (
                         <li key={itemIndex} className="leading-relaxed">
                           {item}
@@ -236,7 +241,7 @@ export const SettingsModal = ({
                     <li>The home dashboard keeps the activity heatmap and shows open tasks grouped by major category and subcategory. Select a category to see its dashboard and subcategories.</li>
                     <li>Use the add button by categories to create a major category, or the plus beside a major category to add a subcategory.</li>
                     <li>Collapse major categories in the sidebar, or use the mobile category picker to switch areas.</li>
-                    <li>Right-click a category to rename it or change where it is organized. Reorder categories with the drag handle or up/down arrows.</li>
+                    <li>Right-click a category to change its name, color, emoji, or organization. Reorder categories with the drag handle or up/down arrows.</li>
                   </ul>
                 </section>
 

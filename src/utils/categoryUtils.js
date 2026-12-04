@@ -4,6 +4,16 @@ export const DEFAULT_CATEGORIES = ['personal', 'work', 'health'].map(name => ({
   subcategories: []
 }));
 
+export const CATEGORY_COLORS = {
+  blue: { label: 'blue', light: 'bg-blue-100 border-blue-300 text-blue-900', dark: 'bg-blue-950 border-blue-700 text-blue-100' },
+  green: { label: 'green', light: 'bg-green-100 border-green-300 text-green-900', dark: 'bg-green-950 border-green-700 text-green-100' },
+  orange: { label: 'orange', light: 'bg-orange-100 border-orange-300 text-orange-900', dark: 'bg-orange-950 border-orange-700 text-orange-100' },
+  pink: { label: 'pink', light: 'bg-pink-100 border-pink-300 text-pink-900', dark: 'bg-pink-950 border-pink-700 text-pink-100' },
+  purple: { label: 'purple', light: 'bg-purple-100 border-purple-300 text-purple-900', dark: 'bg-purple-950 border-purple-700 text-purple-100' },
+  teal: { label: 'teal', light: 'bg-teal-100 border-teal-300 text-teal-900', dark: 'bg-teal-950 border-teal-700 text-teal-100' },
+  yellow: { label: 'yellow', light: 'bg-yellow-100 border-yellow-300 text-yellow-900', dark: 'bg-yellow-950 border-yellow-700 text-yellow-100' }
+};
+
 export const normalizeCategories = (categories) => {
   if (!Array.isArray(categories)) {
     return DEFAULT_CATEGORIES;
@@ -25,11 +35,19 @@ export const normalizeCategories = (categories) => {
           .filter(subcategory => subcategory && typeof subcategory.name === 'string')
           .map(subcategory => ({
             id: typeof subcategory.id === 'string' ? subcategory.id : subcategory.name,
-            name: subcategory.name
+            name: subcategory.name,
+            ...(typeof subcategory.emoji === 'string' ? { emoji: subcategory.emoji } : {}),
+            ...(Object.hasOwn(CATEGORY_COLORS, subcategory.color) ? { color: subcategory.color } : {})
           }))
         : [];
 
-      return { id, name: category.name, subcategories };
+      return {
+        id,
+        name: category.name,
+        subcategories,
+        ...(typeof category.emoji === 'string' ? { emoji: category.emoji } : {}),
+        ...(Object.hasOwn(CATEGORY_COLORS, category.color) ? { color: category.color } : {})
+      };
     })
     .filter(Boolean);
 };

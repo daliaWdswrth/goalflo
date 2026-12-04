@@ -10,6 +10,7 @@ import {
   Settings,
   Trash2
 } from 'lucide-react';
+import { CATEGORY_COLORS } from '../utils/categoryUtils';
 
 export const Sidebar = ({
   categories,
@@ -173,11 +174,16 @@ export const Sidebar = ({
                     renameCategory(category.id);
                   }}
                   className={`flex-1 min-w-0 text-left px-3 py-3 rounded border-2 transition-all font-bold text-sm ${
-                    activeCategory === category.id && !isDashboard ? selectedClass : idleClass
-                  }`}
-                  title="Open overview • Right-click to edit"
+                    category.color && Object.hasOwn(CATEGORY_COLORS, category.color)
+                      ? theme === 'dark' ? CATEGORY_COLORS[category.color].dark : CATEGORY_COLORS[category.color].light
+                      : activeCategory === category.id && !isDashboard ? selectedClass : idleClass
+                  } ${category.color && activeCategory === category.id && !isDashboard ? 'ring-2 ring-black/20 dark:ring-white/30' : ''}`}
+                  title="Open overview • Right-click to edit its name, color, or emoji"
                 >
-                  <span className="block truncate">{category.name}</span>
+                  <span className="block truncate">
+                    {category.emoji && <span className="mr-2" aria-hidden="true">{category.emoji}</span>}
+                    {category.name}
+                  </span>
                 </button>
                 <div className="flex flex-col opacity-100 md:opacity-0 md:pointer-events-none md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:group-focus-within:opacity-100 md:group-focus-within:pointer-events-auto transition-opacity">
                   <button
@@ -259,11 +265,16 @@ export const Sidebar = ({
                           renameCategory(subcategory.id);
                         }}
                         className={`flex-1 min-w-0 text-left px-3 py-2 rounded border-2 transition-colors font-semibold text-sm ${
-                          activeCategory === subcategory.id && !isDashboard ? selectedClass : idleClass
-                        }`}
-                        title="Right-click to edit"
+                          subcategory.color && Object.hasOwn(CATEGORY_COLORS, subcategory.color)
+                            ? theme === 'dark' ? CATEGORY_COLORS[subcategory.color].dark : CATEGORY_COLORS[subcategory.color].light
+                            : activeCategory === subcategory.id && !isDashboard ? selectedClass : idleClass
+                        } ${subcategory.color && activeCategory === subcategory.id && !isDashboard ? 'ring-2 ring-black/20 dark:ring-white/30' : ''}`}
+                        title="Right-click to edit its name, color, or emoji"
                       >
-                        <span className="block truncate">{subcategory.name}</span>
+                        <span className="block truncate">
+                          {subcategory.emoji && <span className="mr-1.5" aria-hidden="true">{subcategory.emoji}</span>}
+                          {subcategory.name}
+                        </span>
                       </button>
                       <div className="flex flex-col opacity-100 md:opacity-0 md:pointer-events-none md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:group-focus-within:opacity-100 md:group-focus-within:pointer-events-auto transition-opacity">
                         <button

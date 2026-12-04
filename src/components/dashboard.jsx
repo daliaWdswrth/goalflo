@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Bookmark, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, CircleCheck, Clock3, Flame, Flag, FolderOpen, NotebookPen, Smile, Sparkles, Target } from 'lucide-react';
+import { Bookmark, CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock3, Flame, Flag, FolderOpen, NotebookPen, Smile, Sparkles, Target } from 'lucide-react';
 import { WIDGET_TYPES } from '../config/widgetConfig';
 import { flattenCategories } from '../utils/categoryUtils';
-import { formatDateKey, getLocalDateKey } from '../utils/dateUtils';
+import { formatDateKey, getLocalDateKey, parseLocalDateKey } from '../utils/dateUtils';
+import { getHabitSchedule, getHabitScheduleLabel } from '../utils/habitUtils';
 
 const emptyStats = () => ({
   widgets: 0,
@@ -129,6 +130,136 @@ const addStats = (left, right) => {
     }
   });
   return sum;
+};
+
+const isValidDateKey = (value) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = parseLocalDateKey(value);
+  return getLocalDateKey(date) === value;
+};
+
+const getEventDateKey = (value) => {
+  if (isValidDateKey(value)) return value;
+  if (typeof value !== 'string') return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : getLocalDateKey(date);
+};
+
+const getCalendarEvents = (categories, widgetsById, month) => {
+  const year = month.getFullYear();
+  const monthIndex = month.getMonth();
+  const monthPrefix = `${year}-${String(monthIndex + 1).padStart(2, '0')}-`;
+  const eventsByDate = {};
+  const flexibleHabits = [];
+  const addEvent = (category, dateKey, event) => {
+    if (!dateKey?.startsWith(monthPrefix)) return;
+    (eventsByDate[dateKey] ||= []).push({
+      ...event,
+      dateKey,
+      categoryName: category.name
+    });
+  };
+
+  categories.forEach(category => {
+    (widgetsById[category.id] || []).forEach(widget => {
+      if (widget.type === WIDGET_TYPES.CHECKLIST) {
+        (widget.data?.items || []).forEach(task => {
+          addEvent(category, getEventDateKey(task.dueDate), {
+            type: 'task',
+            title: task.text,
+            completed: Boolean(task.completed)
+          });
+        });
+      } else if (widget.type === WIDGET_TYPES.HABIT_TRACKER) {
+        (widget.data?.habits || []).forEach(habit => {
+          const schedule = getHabitSchedule(habit);
+          if (schedule.type === 'weekdays' || schedule.type === 'monthlyDays' || schedule.type === 'interval') {
+            const lastDay = new Date(year, monthIndex + 1, 0).getDate();
+            for (let day = 1; day <= lastDay; day += 1) {
+              const date = new Date(year, monthIndex, day, 12);
+              let isScheduled = false;
+              if (schedule.type === 'weekdays') {
+                isScheduled = (schedule.days || []).map(Number).includes(date.getDay());
+              } else if (schedule.type === 'monthlyDays') {
+                isScheduled = (schedule.days || []).map(Number).includes(day);
+              } else if (isValidDateKey(schedule.startDate)) {
+                const start = parseLocalDateKey(schedule.startDate);
+                const elapsedDays = (Date.UTC(year, monthIndex, day) - Date.UTC(
+                  start.getFullYear(),
+                  start.getMonth(),
+                  start.getDate()
+                )) / 86400000;
+                const interval = Math.max(1, Number(schedule.interval) || 1) *
+                  (schedule.unit === 'weeks' ? 7 : 1);
+                isScheduled = elapsedDays >= 0 && elapsedDays % interval === 0;
+              }
+              if (isScheduled) {
+                addEvent(category, getLocalDateKey(date), {
+                  type: 'habit',
+                  title: habit.name,
+                  details: getHabitScheduleLabel(habit)
+                });
+              }
+            }
+          } else {
+            flexibleHabits.push({
+              categoryName: category.name,
+              name: habit.name,
+              scheduleLabel: getHabitScheduleLabel(habit)
+            });
+          }
+        });
+      } else if (widget.type === WIDGET_TYPES.PROJECT_MILESTONES) {
+        (widget.data?.projects || []).forEach(project => {
+          (project.milestones || []).forEach(milestone => {
+            addEvent(category, getEventDateKey(milestone.dueDate), {
+              type: 'milestone',
+              title: `${project.name}: ${milestone.title}`,
+              completed: Boolean(milestone.completed)
+            });
+          });
+        });
+      } else if (widget.type === WIDGET_TYPES.CALENDAR) {
+        Object.entries(widget.data?.markedDates || {}).forEach(([date, marked]) => {
+          const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(date);
+          if (!match) return;
+          const [, dateYear, zeroBasedMonth, day] = match.map(Number);
+          const dateKey = getLocalDateKey(new Date(dateYear, zeroBasedMonth + 1, day, 12));
+          addEvent(category, dateKey, {
+            type: 'note',
+            title: marked?.note || marked?.emoji || 'Calendar note',
+            details: marked?.emoji || ''
+          });
+        });
+      } else if (widget.type === WIDGET_TYPES.JOURNAL) {
+        (widget.data?.entries || []).forEach(entry => {
+          addEvent(category, getEventDateKey(entry.date), {
+            type: 'journal',
+            title: entry.title || 'Journal entry'
+          });
+        });
+      } else if (widget.type === WIDGET_TYPES.MOOD_TRACKER) {
+        (widget.data?.entries || []).forEach(entry => {
+          addEvent(category, getEventDateKey(entry.date), {
+            type: 'mood',
+            title: entry.mood || entry.note || 'Mood check-in'
+          });
+        });
+      } else if (widget.type === WIDGET_TYPES.GOAL_MONITOR) {
+        (widget.data?.goals || []).forEach(goal => {
+          if (goal.target > 0 && goal.current >= goal.target && goal.completedAt) {
+            addEvent(category, getEventDateKey(goal.completedAt), {
+              type: 'goal',
+              title: `Goal completed: ${goal.name}`,
+              completed: true
+            });
+          }
+        });
+      }
+    });
+  });
+
+  return { eventsByDate, flexibleHabits };
 };
 
 const ProgressMetric = ({ icon: Icon, label, completed, total, theme, compact = false }) => {
@@ -353,6 +484,209 @@ const ActivityHeatmap = ({ activityByDate, theme }) => {
   );
 };
 
+const calendarEventColors = {
+  habit: ['bg-purple-100 text-purple-900 border-purple-200', 'bg-purple-950 text-purple-100 border-purple-800'],
+  task: ['bg-blue-100 text-blue-900 border-blue-200', 'bg-blue-950 text-blue-100 border-blue-800'],
+  milestone: ['bg-teal-100 text-teal-900 border-teal-200', 'bg-teal-950 text-teal-100 border-teal-800'],
+  note: ['bg-amber-100 text-amber-900 border-amber-200', 'bg-amber-950 text-amber-100 border-amber-800'],
+  journal: ['bg-pink-100 text-pink-900 border-pink-200', 'bg-pink-950 text-pink-100 border-pink-800'],
+  mood: ['bg-rose-100 text-rose-900 border-rose-200', 'bg-rose-950 text-rose-100 border-rose-800'],
+  goal: ['bg-green-100 text-green-900 border-green-200', 'bg-green-950 text-green-100 border-green-800']
+};
+
+const DashboardCalendar = ({ categories, widgetsById, theme }) => {
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1, 12);
+  });
+  const [selectedDate, setSelectedDate] = useState(() => getLocalDateKey());
+  const { eventsByDate, flexibleHabits } = getCalendarEvents(categories, widgetsById, currentMonth);
+  const firstDay = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1, 12).getDay();
+  const calendarDays = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), index - firstDay + 1, 12);
+    const dateKey = getLocalDateKey(date);
+    return {
+      date,
+      dateKey,
+      isCurrentMonth: date.getMonth() === currentMonth.getMonth(),
+      events: eventsByDate[dateKey] || []
+    };
+  });
+  const selectedEvents = eventsByDate[selectedDate] || [];
+  const todayKey = getLocalDateKey();
+  const monthEventCount = Object.values(eventsByDate).reduce((total, events) => total + events.length, 0);
+  const habitReminderCount = Object.values(eventsByDate).reduce(
+    (total, events) => total + events.filter(event => event.type === 'habit').length,
+    0
+  );
+  const nextEventDate = Object.keys(eventsByDate)
+    .filter(dateKey => dateKey >= todayKey)
+    .sort()[0];
+  const nextEvent = nextEventDate ? eventsByDate[nextEventDate]?.[0] : null;
+  const summaryText = eventsByDate[todayKey]?.length
+    ? `Today: ${eventsByDate[todayKey].slice(0, 2).map(event => event.title).join(', ')}`
+    : nextEvent
+      ? `Next: ${nextEvent.title} · ${formatDateKey(nextEventDate)}`
+      : flexibleHabits.length
+        ? `${flexibleHabits.length} flexible habit goal${flexibleHabits.length === 1 ? '' : 's'}`
+        : 'No upcoming events';
+  const dateLabel = isValidDateKey(selectedDate)
+    ? parseLocalDateKey(selectedDate).toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
+    })
+    : '';
+  const moveMonth = (amount) => {
+    const nextMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + amount, 1, 12);
+    setCurrentMonth(nextMonth);
+    setSelectedDate(getLocalDateKey(nextMonth));
+  };
+  const dayClass = theme === 'dark'
+    ? 'border-gray-700 bg-gray-950/60 hover:bg-gray-800'
+    : 'border-gray-200 bg-white hover:bg-blue-50';
+  const quietClass = theme === 'dark' ? 'text-gray-400' : 'text-gray-500';
+
+  return (
+    <details className={`group rounded-xl border-2 p-4 sm:p-5 mb-7 ${
+      theme === 'dark' ? 'bg-gray-900 border-gray-700' : 'bg-white/80 border-amber-200'
+    }`}>
+      <summary className="flex cursor-pointer list-none flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <span className="flex min-w-0 items-center gap-3">
+            <CalendarDays size={20} className="flex-shrink-0 text-blue-500" />
+            <span className="min-w-0">
+              <span className="block font-black">your calendar</span>
+              <span className={`block truncate text-sm ${quietClass}`}>{summaryText}</span>
+            </span>
+        </span>
+        <span className="flex items-center justify-between gap-3 text-xs sm:justify-end">
+            <span className="font-semibold">
+              {monthEventCount} this month{habitReminderCount ? ` · ${habitReminderCount} habit reminders` : ''}
+            </span>
+            <span className="rounded-full border px-2 py-1 font-bold text-blue-600 dark:text-blue-300">
+              <span className="group-open:hidden">open</span>
+              <span className="hidden group-open:inline">close</span>
+            </span>
+        </span>
+      </summary>
+
+      <div className="mt-4 border-t border-gray-200 pt-4 dark:border-gray-700">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
+            <p className={`text-sm ${quietClass}`}>Tasks, scheduled habits, milestones, notes, and check-ins.</p>
+            <div className="flex items-center justify-between gap-3 sm:justify-end">
+              <button
+                type="button"
+                onClick={() => moveMonth(-1)}
+                className={`rounded-lg border p-2 ${theme === 'dark' ? 'border-gray-700 hover:bg-gray-800' : 'border-gray-300 hover:bg-gray-100'}`}
+                aria-label="Previous month"
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <h3 className="min-w-40 text-center font-black">
+                {currentMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+              </h3>
+              <button
+                type="button"
+                onClick={() => moveMonth(1)}
+                className={`rounded-lg border p-2 ${theme === 'dark' ? 'border-gray-700 hover:bg-gray-800' : 'border-gray-300 hover:bg-gray-100'}`}
+                aria-label="Next month"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+        </div>
+
+      <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+          <div key={day} className={`py-1 text-center text-xs font-bold ${quietClass}`}>{day}</div>
+        ))}
+        {calendarDays.map(({ date, dateKey, isCurrentMonth, events }) => {
+          const isToday = dateKey === getLocalDateKey();
+          const isSelected = dateKey === selectedDate;
+          const eventSummary = events.slice(0, 3).map(event => `${event.type}: ${event.title}`).join(', ');
+          return (
+            <button
+              key={dateKey}
+              type="button"
+              onClick={() => setSelectedDate(dateKey)}
+              aria-pressed={isSelected}
+              aria-label={`${date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}${events.length ? `, ${events.length} ${events.length === 1 ? 'event' : 'events'}: ${eventSummary}` : ', no events'}`}
+              title={events.length ? eventSummary : undefined}
+              className={`min-h-14 rounded-lg border p-1.5 text-left transition-colors sm:min-h-20 sm:p-2 ${
+                isSelected
+                  ? 'border-blue-500 ring-2 ring-blue-400'
+                  : isToday
+                    ? theme === 'dark' ? 'border-blue-400' : 'border-blue-500'
+                    : dayClass
+              } ${!isCurrentMonth ? 'opacity-40' : ''}`}
+            >
+              <span className="flex items-center justify-between gap-1">
+                <span className={`text-xs font-bold sm:text-sm ${isToday ? 'text-blue-500' : ''}`}>{date.getDate()}</span>
+                {events.length > 0 && (
+                  <span className={`rounded-full px-1.5 text-[10px] font-black ${theme === 'dark' ? 'bg-gray-700 text-gray-100' : 'bg-gray-100 text-gray-700'}`}>
+                    {events.length}
+                  </span>
+                )}
+              </span>
+              <span className="mt-1 flex flex-wrap gap-1" aria-hidden="true">
+                {events.slice(0, 4).map((event, index) => (
+                  <span
+                    key={`${event.type}-${event.title}-${index}`}
+                    className={`h-1.5 w-1.5 rounded-full ${event.type === 'habit' ? 'bg-purple-500' : event.type === 'task' ? 'bg-blue-500' : event.type === 'milestone' ? 'bg-teal-500' : event.type === 'note' ? 'bg-amber-500' : event.type === 'journal' ? 'bg-pink-500' : event.type === 'mood' ? 'bg-rose-500' : 'bg-green-500'}`}
+                  />
+                ))}
+              </span>
+              {events[0] && (
+                <span className={`mt-1 hidden truncate text-[10px] font-semibold sm:block ${quietClass}`}>
+                  {events[0].title}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className={`mt-4 rounded-lg border p-3 sm:p-4 ${theme === 'dark' ? 'border-gray-700 bg-gray-950/50' : 'border-gray-200 bg-white/70'}`}>
+        <h3 className="font-black">{dateLabel}</h3>
+        {selectedEvents.length ? (
+          <ul className="mt-3 space-y-2">
+            {selectedEvents.map((event, index) => (
+              <li
+                key={`${event.type}-${event.title}-${index}`}
+                className={`flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
+                  calendarEventColors[event.type]?.[theme === 'dark' ? 1 : 0] || ''
+                }`}
+              >
+                <span className={`mt-0.5 h-2.5 w-2.5 flex-shrink-0 rounded-full ${event.type === 'habit' ? 'bg-purple-500' : event.type === 'task' ? 'bg-blue-500' : event.type === 'milestone' ? 'bg-teal-500' : event.type === 'note' ? 'bg-amber-500' : event.type === 'journal' ? 'bg-pink-500' : event.type === 'mood' ? 'bg-rose-500' : 'bg-green-500'}`} aria-hidden="true" />
+                <span className={`min-w-0 flex-1 break-words ${event.completed ? 'line-through opacity-60' : ''}`}>
+                  <span className="font-bold">{event.title}</span>
+                  {event.details && <span className="ml-1 opacity-75">· {event.details}</span>}
+                  <span className="ml-1 text-xs opacity-70">· {event.categoryName}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className={`mt-2 text-sm ${quietClass}`}>Nothing scheduled for this day.</p>}
+      </div>
+
+      {flexibleHabits.length > 0 && (
+        <div className={`mt-3 rounded-lg border p-3 ${theme === 'dark' ? 'border-purple-900 bg-purple-950/30' : 'border-purple-200 bg-purple-50'}`}>
+          <p className="text-sm font-bold">Flexible habit goals</p>
+          <ul className={`mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs ${quietClass}`}>
+            {flexibleHabits.map((habit, index) => (
+              <li key={`${habit.categoryName}-${habit.name}-${index}`}>
+                {habit.name} · {habit.scheduleLabel} · {habit.categoryName}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      </div>
+    </details>
+  );
+};
+
 const getTaskDueLabel = (dueDate, today) => {
   if (!dueDate) return { text: 'no due date', tone: 'neutral' };
   if (dueDate < today) return { text: `overdue · ${formatDateKey(dueDate)}`, tone: 'overdue' };
@@ -531,6 +865,9 @@ export const Dashboard = ({
     );
 
   const scopeCategory = categories.find(category => category.id === scopeCategoryId);
+  const calendarCategories = scopeCategory
+    ? [scopeCategory, ...scopeCategory.subcategories]
+    : flattenCategories(categories);
   const total = scopeCategory
     ? aggregateCategory(scopeCategory)
     : categories.reduce(
@@ -596,6 +933,14 @@ export const Dashboard = ({
         </section>}
 
         {!isLoading && <ActivityHeatmap activityByDate={total.activityByDate} theme={theme} />}
+
+        {!isLoading && (
+          <DashboardCalendar
+            categories={calendarCategories}
+            widgetsById={widgetsById}
+            theme={theme}
+          />
+        )}
 
         {isLoading ? (
           <p className="text-center py-12 text-gray-500">loading your stats...</p>
@@ -716,6 +1061,7 @@ export const Dashboard = ({
             })}
           </div>
         )}
+
       </div>
     </div>
   );

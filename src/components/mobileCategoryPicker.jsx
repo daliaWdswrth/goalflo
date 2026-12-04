@@ -7,6 +7,7 @@ import {
   GripVertical,
   Home
 } from 'lucide-react';
+import { CATEGORY_COLORS } from '../utils/categoryUtils';
 
 export const MobileCategoryPicker = ({
   categories,
@@ -38,8 +39,8 @@ export const MobileCategoryPicker = ({
   const currentLabel = isDashboard
     ? 'dashboard'
     : activeCategoryDetails?.parentName
-      ? `${activeCategoryDetails.parentName} / ${activeCategoryDetails.name}`
-      : `${activeCategoryDetails?.name || activeCategory}${isMajorOverview ? ' overview' : ' widgets'}`;
+      ? `${activeCategoryDetails.emoji ? `${activeCategoryDetails.emoji} ` : ''}${activeCategoryDetails.parentName} / ${activeCategoryDetails.name}`
+      : `${activeCategoryDetails?.emoji ? `${activeCategoryDetails.emoji} ` : ''}${activeCategoryDetails?.name || activeCategory}${isMajorOverview ? ' overview' : ' widgets'}`;
   const reorderButtonClass = `w-7 h-7 flex items-center justify-center rounded disabled:opacity-30 disabled:cursor-not-allowed ${
     theme === 'dark' ? 'hover:bg-gray-800' : 'hover:bg-gray-100'
   }`;
@@ -171,10 +172,15 @@ export const MobileCategoryPicker = ({
                       <button
                         onClick={() => choose(onSelectMajor, category.id)}
                         className={`flex-1 min-w-0 text-left px-2 py-3 font-black ${
-                          activeCategory === category.id && !isDashboard ? selectedClass : ''
-                        }`}
+                          category.color && Object.hasOwn(CATEGORY_COLORS, category.color)
+                            ? theme === 'dark' ? CATEGORY_COLORS[category.color].dark : CATEGORY_COLORS[category.color].light
+                            : activeCategory === category.id && !isDashboard ? selectedClass : ''
+                        } ${category.color && activeCategory === category.id && !isDashboard ? 'ring-2 ring-black/20 dark:ring-white/30' : ''}`}
                       >
-                        <span className="truncate">{category.name}</span>
+                        <span className="truncate">
+                          {category.emoji && <span className="mr-1.5" aria-hidden="true">{category.emoji}</span>}
+                          {category.name}
+                        </span>
                         <span className="ml-1 text-xs font-medium text-gray-500">major</span>
                       </button>
                       <div className="flex flex-col opacity-100 md:opacity-0 md:pointer-events-none md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:group-focus-within:opacity-100 md:group-focus-within:pointer-events-auto transition-opacity">
@@ -243,12 +249,17 @@ export const MobileCategoryPicker = ({
                             <button
                               onClick={() => choose(onSelectSubcategory, subcategory.id)}
                               className={`flex-1 min-w-0 text-left px-2 py-2.5 rounded-lg font-semibold ${
-                                activeCategory === subcategory.id && !isMajorOverview && !isDashboard
-                                  ? selectedClass
-                                  : theme === 'dark' ? 'hover:bg-gray-800' : 'hover:bg-gray-100'
-                              }`}
+                                subcategory.color && Object.hasOwn(CATEGORY_COLORS, subcategory.color)
+                                  ? theme === 'dark' ? CATEGORY_COLORS[subcategory.color].dark : CATEGORY_COLORS[subcategory.color].light
+                                  : activeCategory === subcategory.id && !isMajorOverview && !isDashboard
+                                    ? selectedClass
+                                    : theme === 'dark' ? 'hover:bg-gray-800' : 'hover:bg-gray-100'
+                              } ${subcategory.color && activeCategory === subcategory.id && !isMajorOverview && !isDashboard ? 'ring-2 ring-black/20 dark:ring-white/30' : ''}`}
                             >
-                              <span className="truncate">{subcategory.name}</span>
+                              <span className="truncate">
+                                {subcategory.emoji && <span className="mr-1" aria-hidden="true">{subcategory.emoji}</span>}
+                                {subcategory.name}
+                              </span>
                               <span className="ml-1 text-xs font-medium text-gray-500">sub</span>
                             </button>
                             <div className="flex flex-col opacity-100 md:opacity-0 md:pointer-events-none md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:group-focus-within:opacity-100 md:group-focus-within:pointer-events-auto transition-opacity">

@@ -18,7 +18,7 @@ import { AddWidgetModal } from './components/addWidgetModal';
 import { SettingsModal } from './components/settingsModal';
 import { Dashboard } from './components/dashboard';
 import { MobileCategoryPicker } from './components/mobileCategoryPicker';
-import { createCategoryId, flattenCategories } from './utils/categoryUtils';
+import { CATEGORY_COLORS, createCategoryId, flattenCategories } from './utils/categoryUtils';
 import { createId } from './utils/idUtils';
 
 const MAX_WIDGETS_PER_CATEGORY = Object.keys(WIDGET_CONFIG).length;
@@ -50,6 +50,8 @@ const HabitTrackerApp = () => {
   const [categoryToRename, setCategoryToRename] = useState('');
   const [renameCategoryInput, setRenameCategoryInput] = useState('');
   const [renameCategoryParent, setRenameCategoryParent] = useState('');
+  const [renameCategoryEmoji, setRenameCategoryEmoji] = useState('');
+  const [renameCategoryColor, setRenameCategoryColor] = useState('');
 
   // Custom hook for storage
   const {
@@ -392,6 +394,8 @@ const HabitTrackerApp = () => {
     setCategoryToRename(categoryId);
     setRenameCategoryInput(category.name);
     setRenameCategoryParent(category.parentId || '');
+    setRenameCategoryEmoji(category.emoji || '');
+    setRenameCategoryColor(category.color || '');
   };
 
   const renameCategory = (categoryId) => {
@@ -412,10 +416,16 @@ const HabitTrackerApp = () => {
     
     const newName = renameCategoryInput.toLowerCase().trim();
     const currentCategory = flatCategories.find(category => category.id === categoryToRename);
+    const categoryData = currentCategory?.parentId
+      ? categories.find(category => category.id === currentCategory.parentId)
+        ?.subcategories.find(category => category.id === categoryToRename)
+      : categories.find(category => category.id === categoryToRename);
     
     if (!currentCategory || (
       newName === currentCategory.name &&
-      renameCategoryParent === (currentCategory.parentId || '')
+      renameCategoryParent === (currentCategory.parentId || '') &&
+      renameCategoryEmoji === (currentCategory.emoji || '') &&
+      renameCategoryColor === (currentCategory.color || '')
     )) {
       setShowRenameCategoryModal(false);
       return;
@@ -427,35 +437,57 @@ const HabitTrackerApp = () => {
       return;
     }
 
+    const updatedCategory = {
+      ...categoryData,
+      name: newName,
+      emoji: renameCategoryEmoji.trim().slice(0, 4),
+      color: renameCategoryColor
+    };
     let newCategories;
     if (currentCategory.parentId) {
-      const renamedSubcategory = { id: currentCategory.id, name: newName };
-      newCategories = categories.map(category => ({
-        ...category,
-        subcategories: category.subcategories.filter(subcategory => subcategory.id !== categoryToRename)
-      }));
-
-      if (renameCategoryParent) {
-        newCategories = newCategories.map(category => category.id === renameCategoryParent
-          ? { ...category, subcategories: [...category.subcategories, renamedSubcategory] }
+      if (renameCategoryParent === currentCategory.parentId) {
+        newCategories = categories.map(category => category.id === currentCategory.parentId
+          ? {
+            ...category,
+            subcategories: category.subcategories.map(subcategory =>
+              subcategory.id === categoryToRename ? updatedCategory : subcategory
+            )
+          }
           : category);
       } else {
-        newCategories = [...newCategories, { ...renamedSubcategory, subcategories: [] }];
+        newCategories = categories.map(category => ({
+          ...category,
+          subcategories: category.subcategories.filter(subcategory => subcategory.id !== categoryToRename)
+        }));
+      }
+
+      if (renameCategoryParent && renameCategoryParent !== currentCategory.parentId) {
+        newCategories = newCategories.map(category => category.id === renameCategoryParent
+          ? { ...category, subcategories: [...category.subcategories, updatedCategory] }
+          : category);
+      } else if (!renameCategoryParent) {
+        newCategories = [...newCategories, { ...updatedCategory, subcategories: [] }];
       }
     } else if (renameCategoryParent) {
-      const subcategory = { id: currentCategory.id, name: newName };
-      const promotedSubcategories = currentCategory.subcategories.map(({ id, name }) => ({ id, name }));
       newCategories = categories
         .filter(category => category.id !== categoryToRename)
         .map(category => category.id === renameCategoryParent
-          ? { ...category, subcategories: [...category.subcategories, subcategory, ...promotedSubcategories] }
+          ? {
+            ...category,
+            subcategories: [
+              ...category.subcategories,
+              { id: updatedCategory.id, name: updatedCategory.name, emoji: updatedCategory.emoji, color: updatedCategory.color },
+              ...currentCategory.subcategories
+            ]
+          }
           : category);
     } else {
       newCategories = categories.map(category => ({
-        ...category,
-        name: category.id === categoryToRename ? newName : category.name,
+        ...(category.id === categoryToRename
+          ? { ...updatedCategory, subcategories: category.subcategories }
+          : category),
         subcategories: category.subcategories.map(subcategory =>
-          subcategory.id === categoryToRename ? { ...subcategory, name: newName } : subcategory
+          subcategory.id === categoryToRename ? updatedCategory : subcategory
         )
       }));
     }
@@ -480,6 +512,8 @@ const HabitTrackerApp = () => {
     setCategoryToRename('');
     setRenameCategoryInput('');
     setRenameCategoryParent('');
+    setRenameCategoryEmoji('');
+    setRenameCategoryColor('');
     const previousParentId = currentCategory.parentId || '';
     const nextParentId = renameCategoryParent || '';
     const targetParentName = categories.find(category => category.id === renameCategoryParent)?.name;
@@ -1143,6 +1177,38 @@ const HabitTrackerApp = () => {
                   }`}
                   autoFocus
                 />
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  <label className="block text-sm font-bold" htmlFor="rename-category-emoji">
+                    emoji
+                    <input
+                      id="rename-category-emoji"
+                      type="text"
+                      value={renameCategoryEmoji}
+                      onChange={event => setRenameCategoryEmoji(event.target.value)}
+                      maxLength={4}
+                      placeholder="✨"
+                      className={`mt-1 w-full px-3 py-2.5 rounded-lg border-2 text-center text-xl ${
+                        theme === 'dark' ? 'bg-gray-800 border-gray-700 text-white' : 'bg-white border-gray-200'
+                      }`}
+                    />
+                  </label>
+                  <label className="block text-sm font-bold" htmlFor="rename-category-color">
+                    sidebar color
+                    <select
+                      id="rename-category-color"
+                      value={renameCategoryColor}
+                      onChange={event => setRenameCategoryColor(event.target.value)}
+                      className={`mt-1 w-full px-3 py-2.5 rounded-lg border-2 ${
+                        theme === 'dark' ? 'bg-gray-800 border-gray-700 text-white' : 'bg-white border-gray-200'
+                      }`}
+                    >
+                      <option value="">default</option>
+                      {Object.entries(CATEGORY_COLORS).map(([color, option]) => (
+                        <option key={color} value={color}>{option.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 <label className="block text-sm font-bold mb-2" htmlFor="rename-category-parent">organized under</label>
                 <select
                   id="rename-category-parent"
@@ -1181,6 +1247,8 @@ const HabitTrackerApp = () => {
                   setCategoryToRename('');
                   setRenameCategoryInput('');
                   setRenameCategoryParent('');
+                  setRenameCategoryEmoji('');
+                  setRenameCategoryColor('');
                 }}
                 className={`flex-1 py-2 rounded-lg border-2 font-bold transition-all ${
                   theme === 'dark' ? 'bg-gray-700 border-gray-600 hover:bg-gray-600' : 'bg-gray-200 border-gray-300 hover:bg-gray-300'
