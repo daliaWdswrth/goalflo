@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Bookmark, CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock3, Flame, Flag, FolderOpen, NotebookPen, Smile, Sparkles, Target } from 'lucide-react';
 import { WIDGET_TYPES } from '../config/widgetConfig';
-import { flattenCategories } from '../utils/categoryUtils';
+import { CATEGORY_COLORS, flattenCategories } from '../utils/categoryUtils';
 import { formatDateKey, getLocalDateKey, parseLocalDateKey } from '../utils/dateUtils';
 import { getHabitSchedule, getHabitScheduleLabel } from '../utils/habitUtils';
 
@@ -145,6 +145,13 @@ const getEventDateKey = (value) => {
   return Number.isNaN(date.getTime()) ? null : getLocalDateKey(date);
 };
 
+const getCategoryColorName = (category) => {
+  if (Object.hasOwn(CATEGORY_COLORS, category.color)) return category.color;
+  const colorNames = Object.keys(CATEGORY_COLORS);
+  const hash = [...category.id].reduce((value, character) => value + character.charCodeAt(0), 0);
+  return colorNames[hash % colorNames.length];
+};
+
 const getCalendarEvents = (categories, widgetsById, month) => {
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
@@ -156,7 +163,9 @@ const getCalendarEvents = (categories, widgetsById, month) => {
     (eventsByDate[dateKey] ||= []).push({
       ...event,
       dateKey,
-      categoryName: category.name
+      categoryName: category.name,
+      categoryId: category.id,
+      categoryColor: getCategoryColorName(category)
     });
   };
 
@@ -203,7 +212,9 @@ const getCalendarEvents = (categories, widgetsById, month) => {
             }
           } else {
             flexibleHabits.push({
+              categoryId: category.id,
               categoryName: category.name,
+              categoryColor: getCategoryColorName(category),
               name: habit.name,
               scheduleLabel: getHabitScheduleLabel(habit)
             });
@@ -484,16 +495,6 @@ const ActivityHeatmap = ({ activityByDate, theme }) => {
   );
 };
 
-const calendarEventColors = {
-  habit: ['bg-purple-100 text-purple-900 border-purple-200', 'bg-purple-950 text-purple-100 border-purple-800'],
-  task: ['bg-blue-100 text-blue-900 border-blue-200', 'bg-blue-950 text-blue-100 border-blue-800'],
-  milestone: ['bg-teal-100 text-teal-900 border-teal-200', 'bg-teal-950 text-teal-100 border-teal-800'],
-  note: ['bg-amber-100 text-amber-900 border-amber-200', 'bg-amber-950 text-amber-100 border-amber-800'],
-  journal: ['bg-pink-100 text-pink-900 border-pink-200', 'bg-pink-950 text-pink-100 border-pink-800'],
-  mood: ['bg-rose-100 text-rose-900 border-rose-200', 'bg-rose-950 text-rose-100 border-rose-800'],
-  goal: ['bg-green-100 text-green-900 border-green-200', 'bg-green-950 text-green-100 border-green-800']
-};
-
 const DashboardCalendar = ({ categories, widgetsById, theme }) => {
   const [currentMonth, setCurrentMonth] = useState(() => {
     const now = new Date();
@@ -501,6 +502,12 @@ const DashboardCalendar = ({ categories, widgetsById, theme }) => {
   });
   const [selectedDate, setSelectedDate] = useState(() => getLocalDateKey());
   const { eventsByDate, flexibleHabits } = getCalendarEvents(categories, widgetsById, currentMonth);
+  const flexibleHabitGroups = categories
+    .map(category => ({
+      category,
+      habits: flexibleHabits.filter(habit => habit.categoryId === category.id)
+    }))
+    .filter(group => group.habits.length > 0);
   const firstDay = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1, 12).getDay();
   const calendarDays = Array.from({ length: 42 }, (_, index) => {
     const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), index - firstDay + 1, 12);
@@ -633,7 +640,7 @@ const DashboardCalendar = ({ categories, widgetsById, theme }) => {
                 {events.slice(0, 4).map((event, index) => (
                   <span
                     key={`${event.type}-${event.title}-${index}`}
-                    className={`h-1.5 w-1.5 rounded-full ${event.type === 'habit' ? 'bg-purple-500' : event.type === 'task' ? 'bg-blue-500' : event.type === 'milestone' ? 'bg-teal-500' : event.type === 'note' ? 'bg-amber-500' : event.type === 'journal' ? 'bg-pink-500' : event.type === 'mood' ? 'bg-rose-500' : 'bg-green-500'}`}
+                    className={`h-1.5 w-1.5 rounded-full ${CATEGORY_COLORS[event.categoryColor]?.dot || 'bg-gray-500'}`}
                   />
                 ))}
               </span>
@@ -655,10 +662,10 @@ const DashboardCalendar = ({ categories, widgetsById, theme }) => {
               <li
                 key={`${event.type}-${event.title}-${index}`}
                 className={`flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
-                  calendarEventColors[event.type]?.[theme === 'dark' ? 1 : 0] || ''
+                  CATEGORY_COLORS[event.categoryColor]?.[theme === 'dark' ? 'dark' : 'light'] || ''
                 }`}
               >
-                <span className={`mt-0.5 h-2.5 w-2.5 flex-shrink-0 rounded-full ${event.type === 'habit' ? 'bg-purple-500' : event.type === 'task' ? 'bg-blue-500' : event.type === 'milestone' ? 'bg-teal-500' : event.type === 'note' ? 'bg-amber-500' : event.type === 'journal' ? 'bg-pink-500' : event.type === 'mood' ? 'bg-rose-500' : 'bg-green-500'}`} aria-hidden="true" />
+                <span className={`mt-0.5 h-2.5 w-2.5 flex-shrink-0 rounded-full ${CATEGORY_COLORS[event.categoryColor]?.dot || 'bg-gray-500'}`} aria-hidden="true" />
                 <span className={`min-w-0 flex-1 break-words ${event.completed ? 'line-through opacity-60' : ''}`}>
                   <span className="font-bold">{event.title}</span>
                   {event.details && <span className="ml-1 opacity-75">· {event.details}</span>}
@@ -670,16 +677,35 @@ const DashboardCalendar = ({ categories, widgetsById, theme }) => {
         ) : <p className={`mt-2 text-sm ${quietClass}`}>Nothing scheduled for this day.</p>}
       </div>
 
-      {flexibleHabits.length > 0 && (
+      {flexibleHabitGroups.length > 0 && (
         <div className={`mt-3 rounded-lg border p-3 ${theme === 'dark' ? 'border-purple-900 bg-purple-950/30' : 'border-purple-200 bg-purple-50'}`}>
           <p className="text-sm font-bold">Flexible habit goals</p>
-          <ul className={`mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs ${quietClass}`}>
-            {flexibleHabits.map((habit, index) => (
-              <li key={`${habit.categoryName}-${habit.name}-${index}`}>
-                {habit.name} · {habit.scheduleLabel} · {habit.categoryName}
-              </li>
-            ))}
-          </ul>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {flexibleHabitGroups.map(({ category, habits }) => {
+              const categoryColor = CATEGORY_COLORS[getCategoryColorName(category)];
+              return (
+                <section
+                  key={category.id}
+                  className={`rounded-lg border p-3 ${
+                    categoryColor[theme === 'dark' ? 'dark' : 'light']
+                  }`}
+                >
+                  <h4 className="font-bold">
+                    {category.emoji && <span className="mr-1.5" aria-hidden="true">{category.emoji}</span>}
+                    {category.name}
+                  </h4>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-xs">
+                    {habits.map((habit, index) => (
+                      <li key={`${habit.categoryName}-${habit.name}-${index}`}>
+                        <span className="font-semibold">{habit.name}</span>
+                        <span className="opacity-75"> · {habit.scheduleLabel}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
       </div>
