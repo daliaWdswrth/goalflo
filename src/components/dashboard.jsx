@@ -678,7 +678,7 @@ const DashboardCalendar = ({ categories, widgetsById, theme }) => {
       </div>
 
       {flexibleHabitGroups.length > 0 && (
-        <div className={`mt-3 rounded-lg border p-3 ${theme === 'dark' ? 'border-purple-900 bg-purple-950/30' : 'border-purple-200 bg-purple-50'}`}>
+        <div className={`mt-3 rounded-lg border p-3 ${theme === 'dark' ? 'border-purple-900 bg-gray-900/70' : 'border-purple-200 bg-white/90'}`}>
           <p className="text-sm font-bold">Flexible habit goals</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {flexibleHabitGroups.map(({ category, habits }) => {
@@ -743,6 +743,17 @@ const HomeTaskBoard = ({
       return left.task.dueDate.localeCompare(right.task.dueDate);
     });
 
+  const taskCategories = categories.map(category => ({
+    category,
+    majorTasks: taskGroupsFor(category.id),
+    subcategoryTasks: category.subcategories.map(subcategory => ({
+      ...subcategory,
+      tasks: taskGroupsFor(subcategory.id)
+    }))
+  })).filter(({ majorTasks, subcategoryTasks }) =>
+    majorTasks.length > 0 || subcategoryTasks.some(subcategory => subcategory.tasks.length > 0)
+  );
+
   const renderTasks = (categoryId, tasks) => (
     tasks.length ? (
       <ul className="space-y-2">
@@ -786,20 +797,17 @@ const HomeTaskBoard = ({
       </div>
 
       <div className="space-y-4">
-        {categories.map(category => {
-          const majorTasks = taskGroupsFor(category.id);
-          const subcategoryTasks = category.subcategories.map(subcategory => ({
-            ...subcategory,
-            tasks: taskGroupsFor(subcategory.id)
-          }));
-          const hasTasks = majorTasks.length || subcategoryTasks.some(subcategory => subcategory.tasks.length);
-
+        {taskCategories.map(({ category, majorTasks, subcategoryTasks }) => {
+          const taskCount = majorTasks.length + subcategoryTasks.reduce(
+            (total, subcategory) => total + subcategory.tasks.length,
+            0
+          );
           return (
             <details key={category.id} open className={`rounded-lg border-2 p-4 ${theme === 'dark' ? 'border-gray-700 bg-gray-950/60' : 'border-gray-200 bg-white'}`}>
               <summary className="cursor-pointer list-none">
                 <span className="flex items-center justify-between gap-3">
                   <span className="text-lg font-black">{category.name}</span>
-                  <span className="text-xs font-semibold text-gray-500">{hasTasks ? 'open tasks' : 'all clear'}</span>
+                  <span className="text-xs font-semibold text-gray-500">{taskCount} open {taskCount === 1 ? 'task' : 'tasks'}</span>
                 </span>
               </summary>
               <div className="mt-4 space-y-4">
@@ -823,7 +831,11 @@ const HomeTaskBoard = ({
             </details>
           );
         })}
-        {!categories.length && <p className="text-sm text-gray-500">Add a major category to organize your tasks.</p>}
+        {!taskCategories.length && (
+          <p className="text-sm text-gray-500">
+            {categories.length ? 'No open tasks across your categories.' : 'Add a major category to organize your tasks.'}
+          </p>
+        )}
       </div>
     </section>
   );
