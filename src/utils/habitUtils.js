@@ -8,6 +8,89 @@ export const getHabitSchedule = (habit) => {
   return { type: 'weeklyTarget', target: clamp(habit.weeklyTarget, 1, 7) };
 };
 
+const getDayDifference = (from, to) => {
+  const fromDate = parseLocalDateKey(from);
+  const toDate = parseLocalDateKey(to);
+  return Math.round((Date.UTC(toDate.getFullYear(), toDate.getMonth(), toDate.getDate()) -
+    Date.UTC(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate())) / 86400000);
+};
+
+const shiftWeekdays = (days, offset) =>
+  [...new Set(days.map(Number)
+    .filter(day => day >= 0 && day <= 6)
+    .map(day => ((day + offset) % 7 + 7) % 7))]
+    .sort((left, right) => left - right);
+
+const getWeekdayOffset = (days, date) => {
+  const selectedDays = [...new Set(days.map(Number).filter(day => day >= 0 && day <= 6))];
+  if (!selectedDays.length || selectedDays.includes(date.getDay())) return 0;
+
+  const dateKey = getLocalDateKey(date);
+  const candidates = selectedDays.flatMap(day => [-7, 0, 7].map(weekOffset => {
+    const candidate = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+    candidate.setDate(candidate.getDate() + day - date.getDay() + weekOffset);
+    return getLocalDateKey(candidate);
+  }));
+  const closestDate = candidates.reduce((closest, candidate) =>
+    Math.abs(getDayDifference(candidate, dateKey)) < Math.abs(getDayDifference(closest, dateKey))
+      ? candidate
+      : closest
+  );
+  return getDayDifference(closestDate, dateKey);
+};
+
+const getMonthlyDayOffset = (days, date) => {
+  const dateKey = getLocalDateKey(date);
+  const scheduledDates = getMonthDates(date, days);
+  if (!scheduledDates.length || scheduledDates.includes(dateKey)) return 0;
+  const closestDate = scheduledDates.reduce((closest, candidate) =>
+    Math.abs(getDayDifference(candidate, dateKey)) < Math.abs(getDayDifference(closest, dateKey))
+      ? candidate
+      : closest
+  );
+  return getDayDifference(closestDate, dateKey);
+};
+
+export const toggleHabitCompletion = (habit, date = new Date()) => {
+  const dateKey = getLocalDateKey(date);
+  const completedDates = new Set(habit.completedDates || []);
+  if (completedDates.has(dateKey)) {
+    completedDates.delete(dateKey);
+    return { ...habit, completedDates: [...completedDates].sort() };
+  }
+
+  completedDates.add(dateKey);
+  const schedule = getHabitSchedule(habit);
+  let updatedSchedule = schedule;
+
+  if (schedule.type === 'interval') {
+    const startDate = schedule.startDate || dateKey;
+    const elapsedDays = getDayDifference(startDate, dateKey);
+    const intervalDays = clamp(schedule.interval, 1, 365) * (schedule.unit === 'weeks' ? 7 : 1);
+    if (elapsedDays < 0 || elapsedDays % intervalDays !== 0) {
+      updatedSchedule = { ...schedule, startDate: dateKey };
+    }
+  } else if (schedule.type === 'weekdays') {
+    const offset = getWeekdayOffset(schedule.days || [], date);
+    if (offset) updatedSchedule = { ...schedule, days: shiftWeekdays(schedule.days || [], offset) };
+  } else if (schedule.type === 'monthlyDays') {
+    const offset = getMonthlyDayOffset(schedule.days || [], date);
+    if (offset) {
+      updatedSchedule = {
+        ...schedule,
+        days: [...new Set(schedule.days.map(day => Math.max(1, Math.min(31, Number(day) + offset))))]
+          .sort((left, right) => left - right)
+      };
+    }
+  }
+
+  return {
+    ...habit,
+    schedule: updatedSchedule,
+    completedDates: [...completedDates].sort()
+  };
+};
+
 export const getHabitScheduleLabel = (habit) => {
   const schedule = getHabitSchedule(habit);
   switch (schedule.type) {

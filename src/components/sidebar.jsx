@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   GripVertical,
@@ -16,9 +17,11 @@ export const Sidebar = ({
   categories,
   activeCategory,
   isDashboard,
+  isLegend,
   expandedCategories,
   setExpandedCategories,
   onSelectDashboard,
+  onSelectLegend,
   onSelectMajor,
   onSelectSubcategory,
   addCategory,
@@ -106,12 +109,21 @@ export const Sidebar = ({
       <div className="flex-1 overflow-y-auto p-4">
         <button
           onClick={onSelectDashboard}
-          className={`w-full flex items-center gap-3 px-4 py-3 rounded border-2 font-bold text-sm mb-5 transition-colors ${
+          className={`w-full flex items-center gap-3 px-4 py-3 rounded border-2 font-bold text-sm mb-2 transition-colors ${
             isDashboard ? selectedClass : idleClass
           }`}
         >
           <Home size={18} />
           dashboard
+        </button>
+        <button
+          onClick={onSelectLegend}
+          className={`w-full flex items-center gap-3 px-4 py-3 rounded border-2 font-bold text-sm mb-5 transition-colors ${
+            isLegend ? selectedClass : idleClass
+          }`}
+        >
+          <BookOpen size={18} />
+          my guide
         </button>
 
         <div className="flex items-center justify-between mb-3">

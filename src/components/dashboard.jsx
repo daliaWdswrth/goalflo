@@ -3,7 +3,7 @@ import { Bookmark, CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, Chevron
 import { WIDGET_TYPES } from '../config/widgetConfig';
 import { CATEGORY_COLORS, flattenCategories } from '../utils/categoryUtils';
 import { formatDateKey, getLocalDateKey, parseLocalDateKey } from '../utils/dateUtils';
-import { getHabitSchedule, getHabitScheduleLabel } from '../utils/habitUtils';
+import { getHabitSchedule, getHabitScheduleLabel, toggleHabitCompletion } from '../utils/habitUtils';
 
 const emptyStats = () => ({
   widgets: 0,
@@ -556,7 +556,7 @@ const DashboardCalendar = ({ categories, widgetsById, theme }) => {
   const quietClass = theme === 'dark' ? 'text-gray-400' : 'text-gray-500';
 
   return (
-    <details className={`group rounded-xl border-2 p-4 sm:p-5 mb-7 ${
+    <details open className={`group rounded-xl border-2 p-4 sm:p-5 mb-7 ${
       theme === 'dark' ? 'bg-gray-900 border-gray-700' : 'bg-white/80 border-amber-200'
     }`}>
       <summary className="flex cursor-pointer list-none flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -727,12 +727,14 @@ const HomeTaskBoard = ({
   categories,
   widgetsById,
   onToggleTask,
+  onToggleHabit,
   onSelectCategory,
   onSelectSubcategory,
   theme
 }) => {
   const today = getLocalDateKey();
-  const taskGroupsFor = (categoryId) => (widgetsById[categoryId] || [])
+  const widgetsFor = categoryId => widgetsById[categoryId] || [];
+  const taskGroupsFor = (categoryId) => widgetsFor(categoryId)
     .filter(widget => widget.type === WIDGET_TYPES.CHECKLIST)
     .flatMap(widget => (widget.data?.items || [])
       .filter(task => !task.completed)
@@ -742,16 +744,23 @@ const HomeTaskBoard = ({
       if (!right.task.dueDate) return -1;
       return left.task.dueDate.localeCompare(right.task.dueDate);
     });
+  const habitGroupsFor = categoryId => widgetsFor(categoryId)
+    .filter(widget => widget.type === WIDGET_TYPES.HABIT_TRACKER)
+    .flatMap(widget => (widget.data?.habits || [])
+      .map(habit => ({ widgetId: widget.id, habit })));
 
   const taskCategories = categories.map(category => ({
     category,
     majorTasks: taskGroupsFor(category.id),
+    majorHabits: habitGroupsFor(category.id),
     subcategoryTasks: category.subcategories.map(subcategory => ({
       ...subcategory,
-      tasks: taskGroupsFor(subcategory.id)
+      tasks: taskGroupsFor(subcategory.id),
+      habits: habitGroupsFor(subcategory.id)
     }))
-  })).filter(({ majorTasks, subcategoryTasks }) =>
-    majorTasks.length > 0 || subcategoryTasks.some(subcategory => subcategory.tasks.length > 0)
+  })).filter(({ majorTasks, majorHabits, subcategoryTasks }) =>
+    majorTasks.length > 0 || majorHabits.length > 0 ||
+    subcategoryTasks.some(subcategory => subcategory.tasks.length > 0 || subcategory.habits.length > 0)
   );
 
   const renderTasks = (categoryId, tasks) => (
@@ -784,6 +793,33 @@ const HomeTaskBoard = ({
     ) : <p className="text-sm text-gray-500">No open tasks.</p>
   );
 
+  const renderHabits = (categoryId, habits) => (
+    habits.length ? (
+      <ul className="space-y-2">
+        {habits.map(({ widgetId, habit }) => {
+          const isCompleted = (habit.completedDates || []).includes(today);
+          return (
+            <li key={`${widgetId}-${habit.id}`} className={`flex min-w-0 items-start gap-3 rounded-lg border p-3 ${theme === 'dark' ? 'border-gray-600 bg-gray-800' : 'border-gray-200 bg-white'}`}>
+              <input
+                type="checkbox"
+                checked={isCompleted}
+                onChange={() => onToggleHabit(categoryId, widgetId, habit.id)}
+                aria-label={`${isCompleted ? 'Mark habit incomplete' : 'Mark habit complete'}: ${habit.name}`}
+                className="mt-1 h-4 w-4 flex-shrink-0 accent-orange-600"
+              />
+              <span className={`min-w-0 flex-1 break-words font-medium ${isCompleted ? 'text-gray-500 line-through' : ''}`}>
+                {habit.name}
+              </span>
+              <span className="flex-shrink-0 text-xs text-gray-500">
+                {isCompleted ? 'done today' : getHabitScheduleLabel(habit)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    ) : <p className="text-sm text-gray-500">No habits tracked.</p>
+  );
+
   return (
     <section className={`rounded-xl border-2 p-5 md:p-6 ${theme === 'dark' ? 'bg-gray-900 border-gray-700' : 'bg-white/80 border-amber-200'}`}>
       <div className="mb-5 flex items-center gap-3">
@@ -792,14 +828,18 @@ const HomeTaskBoard = ({
         </div>
         <div>
           <h2 className="text-xl font-black">your day</h2>
-          <p className="text-sm text-gray-500">Open tasks and due dates, grouped by category. Check a task off here to update its list.</p>
+          <p className="text-sm text-gray-500">Tasks and habits, grouped by category. Check them off here to update their widgets.</p>
         </div>
       </div>
 
       <div className="space-y-4">
-        {taskCategories.map(({ category, majorTasks, subcategoryTasks }) => {
+        {taskCategories.map(({ category, majorTasks, majorHabits, subcategoryTasks }) => {
           const taskCount = majorTasks.length + subcategoryTasks.reduce(
             (total, subcategory) => total + subcategory.tasks.length,
+            0
+          );
+          const habitCount = majorHabits.length + subcategoryTasks.reduce(
+            (total, subcategory) => total + subcategory.habits.length,
             0
           );
           return (
@@ -807,7 +847,9 @@ const HomeTaskBoard = ({
               <summary className="cursor-pointer list-none">
                 <span className="flex items-center justify-between gap-3">
                   <span className="text-lg font-black">{category.name}</span>
-                  <span className="text-xs font-semibold text-gray-500">{taskCount} open {taskCount === 1 ? 'task' : 'tasks'}</span>
+                  <span className="text-right text-xs font-semibold text-gray-500">
+                    {taskCount} open {taskCount === 1 ? 'task' : 'tasks'} · {habitCount} {habitCount === 1 ? 'habit' : 'habits'}
+                  </span>
                 </span>
               </summary>
               <div className="mt-4 space-y-4">
@@ -815,16 +857,28 @@ const HomeTaskBoard = ({
                   <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">
                     <button onClick={() => onSelectCategory(category.id)} className="hover:text-blue-500">{category.name} dashboard</button>
                   </p>
-                  {renderTasks(category.id, majorTasks)}
+                  {majorTasks.length > 0 && renderTasks(category.id, majorTasks)}
                 </div>
+                {majorHabits.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">habits</p>
+                    {renderHabits(category.id, majorHabits)}
+                  </div>
+                )}
                 {subcategoryTasks.map(subcategory => (
-                  <div key={subcategory.id} className={`border-l-2 pl-4 ${theme === 'dark' ? 'border-blue-700' : 'border-blue-200'}`}>
+                  <div key={subcategory.id} className={`space-y-4 border-l-2 pl-4 ${theme === 'dark' ? 'border-blue-700' : 'border-blue-200'}`}>
                     <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">
                       <button onClick={() => onSelectSubcategory(subcategory.id)} className="hover:text-blue-500">
                         {subcategory.name}
                       </button>
                     </p>
-                    {renderTasks(subcategory.id, subcategory.tasks)}
+                    {subcategory.tasks.length > 0 && renderTasks(subcategory.id, subcategory.tasks)}
+                    {subcategory.habits.length > 0 && (
+                      <div>
+                        <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">habits</p>
+                        {renderHabits(subcategory.id, subcategory.habits)}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -848,6 +902,7 @@ export const Dashboard = ({
   onSelectSubcategory,
   onOpenCategoryWidgets,
   onToggleTask,
+  onToggleHabit,
   theme
 }) => {
   const [statsById, setStatsById] = useState({});
@@ -929,6 +984,23 @@ export const Dashboard = ({
     setWidgetsById(current => ({ ...current, [categoryId]: nextWidgets }));
     setStatsById(current => ({ ...current, [categoryId]: summarizeWidgets(nextWidgets) }));
   };
+  const handleHabitToggle = async (categoryId, widgetId, habitId) => {
+    const categoryWidgets = widgetsById[categoryId] || [];
+    const nextWidgets = categoryWidgets.map(widget => widget.id === widgetId
+      ? {
+        ...widget,
+        data: {
+          ...widget.data,
+          habits: (widget.data?.habits || []).map(habit => habit.id === habitId
+            ? toggleHabitCompletion(habit)
+            : habit)
+        }
+      }
+      : widget);
+    if (!await onToggleHabit(categoryId, widgetId, habitId)) return;
+    setWidgetsById(current => ({ ...current, [categoryId]: nextWidgets }));
+    setStatsById(current => ({ ...current, [categoryId]: summarizeWidgets(nextWidgets) }));
+  };
   const cardClass = theme === 'dark'
     ? 'bg-gray-900 border-gray-700'
     : 'bg-white/80 border-amber-200';
@@ -987,6 +1059,7 @@ export const Dashboard = ({
             categories={categories}
             widgetsById={widgetsById}
             onToggleTask={handleTaskToggle}
+            onToggleHabit={handleHabitToggle}
             onSelectCategory={onSelectCategory}
             onSelectSubcategory={onSelectSubcategory}
             theme={theme}

@@ -6,6 +6,7 @@ import { WidgetPreview } from '../widgets/widgetPreview';
 export const WidgetCard = ({
   widget,
   onClick,
+  onUpdate,
   theme,
   selectionMode = false,
   selected = false,
@@ -74,7 +75,7 @@ export const WidgetCard = ({
       
       {/* Content Preview */}
       <div className={`rounded-b-md p-3 ${theme === 'dark' ? config.darkSurface : config.lightSurface}`}>
-        <WidgetPreview widget={widget} theme={theme} />
+        <WidgetPreview widget={widget} theme={theme} onUpdate={onUpdate} />
       </div>
     </div>
   );

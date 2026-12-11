@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { getLocalDateKey, formatDateKey } from '../../utils/dateUtils';
 import { createId } from '../../utils/idUtils';
-import { getHabitMetrics, getHabitSchedule } from '../../utils/habitUtils';
+import { getHabitMetrics, getHabitSchedule, toggleHabitCompletion } from '../../utils/habitUtils';
 
 const WEEKDAYS = [
   { value: 1, label: 'Mon' },
@@ -110,13 +110,10 @@ export const HabitTrackerEditor = ({ data, theme, inputClass, onUpdate }) => {
   };
 
   const toggleToday = (habit) => {
-    const completedDates = new Set(habit.completedDates || []);
-    if (completedDates.has(todayKey)) completedDates.delete(todayKey);
-    else completedDates.add(todayKey);
     onUpdate({
       ...data,
       habits: habits.map(current => current.id === habit.id
-        ? { ...current, completedDates: [...completedDates].sort() }
+        ? toggleHabitCompletion(current)
         : current)
     });
   };

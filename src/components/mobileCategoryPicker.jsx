@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   GripVertical,
+  BookOpen,
   Home
 } from 'lucide-react';
 import { CATEGORY_COLORS } from '../utils/categoryUtils';
@@ -14,8 +15,10 @@ export const MobileCategoryPicker = ({
   activeCategory,
   activeCategoryDetails,
   isDashboard,
+  isLegend,
   isMajorOverview,
   onSelectDashboard,
+  onSelectLegend,
   onSelectMajor,
   onSelectSubcategory,
   onReorderCategories,
@@ -36,8 +39,10 @@ export const MobileCategoryPicker = ({
   const selectedClass = theme === 'dark'
     ? 'bg-blue-900 border-blue-600'
     : 'bg-yellow-100 border-yellow-300';
-  const currentLabel = isDashboard
-    ? 'dashboard'
+  const currentLabel = isLegend
+    ? 'my guide'
+    : isDashboard
+      ? 'dashboard'
     : activeCategoryDetails?.parentName
       ? `${activeCategoryDetails.emoji ? `${activeCategoryDetails.emoji} ` : ''}${activeCategoryDetails.parentName} / ${activeCategoryDetails.name}`
       : `${activeCategoryDetails?.emoji ? `${activeCategoryDetails.emoji} ` : ''}${activeCategoryDetails?.name || activeCategory}${isMajorOverview ? ' overview' : ' widgets'}`;
@@ -132,6 +137,15 @@ export const MobileCategoryPicker = ({
             >
               <Home size={18} />
               dashboard
+            </button>
+            <button
+              onClick={() => choose(onSelectLegend)}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg border-2 font-bold mb-3 ${
+                isLegend ? selectedClass : cardClass
+              }`}
+            >
+              <BookOpen size={18} />
+              my guide
             </button>
 
             <div className="space-y-2">

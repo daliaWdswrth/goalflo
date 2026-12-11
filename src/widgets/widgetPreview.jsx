@@ -11,7 +11,7 @@ import { ProjectMilestonesPreview } from './previews/projectMilestonesPreview';
 import { MoodTrackerPreview } from './previews/moodTrackerPreview';
 import { StickyNotesPreview } from './previews/stickyNotesPreview';
 
-export const WidgetPreview = ({ widget, theme }) => {
+export const WidgetPreview = ({ widget, theme, onUpdate }) => {
   switch(widget.type) {
     case WIDGET_TYPES.CALENDAR:
       return <CalendarPreview data={widget.data} theme={theme} />;
@@ -20,13 +20,13 @@ export const WidgetPreview = ({ widget, theme }) => {
     case WIDGET_TYPES.JOURNAL:
       return <JournalPreview data={widget.data} theme={theme} />;
     case WIDGET_TYPES.CHECKLIST:
-      return <ChecklistPreview data={widget.data} theme={theme} />;
+      return <ChecklistPreview data={widget.data} theme={theme} onUpdate={onUpdate} />;
     case WIDGET_TYPES.BOOKMARKS:
       return <BookmarksPreview data={widget.data} theme={theme} />;
     case WIDGET_TYPES.FOCUS:
       return <FocusPreview data={widget.data} theme={theme} />;
     case WIDGET_TYPES.HABIT_TRACKER:
-      return <HabitTrackerPreview data={widget.data} theme={theme} />;
+      return <HabitTrackerPreview data={widget.data} theme={theme} onUpdate={onUpdate} />;
     case WIDGET_TYPES.PROJECT_MILESTONES:
       return <ProjectMilestonesPreview data={widget.data} theme={theme} />;
     case WIDGET_TYPES.MOOD_TRACKER:

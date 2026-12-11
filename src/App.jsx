@@ -17,9 +17,11 @@ import { Sidebar } from './components/sidebar';
 import { AddWidgetModal } from './components/addWidgetModal';
 import { SettingsModal } from './components/settingsModal';
 import { Dashboard } from './components/dashboard';
+import { LegendWorkspace } from './components/legendWorkspace';
 import { MobileCategoryPicker } from './components/mobileCategoryPicker';
 import { CATEGORY_COLORS, createCategoryId, flattenCategories } from './utils/categoryUtils';
 import { createId } from './utils/idUtils';
+import { toggleHabitCompletion } from './utils/habitUtils';
 
 const MAX_WIDGETS_PER_CATEGORY = Object.keys(WIDGET_CONFIG).length;
 
@@ -27,6 +29,7 @@ const HabitTrackerApp = () => {
   // State
   const [activeCategory, setActiveCategory] = useState('personal');
   const [isDashboard, setIsDashboard] = useState(true);
+  const [isLegend, setIsLegend] = useState(false);
   const [isMajorOverview, setIsMajorOverview] = useState(false);
   const [expandedCategoryIds, setExpandedCategoryIds] = useState(() => new Set());
   const [majorWidgetsReturnId, setMajorWidgetsReturnId] = useState(null);
@@ -85,6 +88,16 @@ const HabitTrackerApp = () => {
   const selectDashboard = () => {
     clearWidgetSelection();
     setIsDashboard(true);
+    setIsLegend(false);
+    setIsMajorOverview(false);
+    setMajorWidgetsReturnId(null);
+    setExpandedWidget(null);
+  };
+
+  const selectLegend = () => {
+    clearWidgetSelection();
+    setIsDashboard(false);
+    setIsLegend(true);
     setIsMajorOverview(false);
     setMajorWidgetsReturnId(null);
     setExpandedWidget(null);
@@ -94,6 +107,7 @@ const HabitTrackerApp = () => {
     clearWidgetSelection();
     setActiveCategory(categoryId);
     setIsDashboard(false);
+    setIsLegend(false);
     setIsMajorOverview(true);
     setMajorWidgetsReturnId(null);
     setExpandedCategoryIds(current => new Set(current).add(categoryId));
@@ -104,6 +118,7 @@ const HabitTrackerApp = () => {
     clearWidgetSelection();
     setActiveCategory(categoryId);
     setIsDashboard(false);
+    setIsLegend(false);
     setIsMajorOverview(false);
     setMajorWidgetsReturnId(null);
     const parent = categories.find(category =>
@@ -161,12 +176,16 @@ const HabitTrackerApp = () => {
     return true;
   };
 
-  const updateWidget = (id, newData) => {
-    const newWidgets = widgets.map(w => 
+  const updateWidget = async (id, newData) => {
+    const newWidgets = widgets.map(w =>
       w.id === id ? { ...w, data: newData } : w
     );
+    if (!await saveWidgets(newWidgets)) {
+      alert('widget changes could not be saved. no changes were applied.');
+      return false;
+    }
     setWidgets(newWidgets);
-    saveWidgets(newWidgets);
+    return true;
   };
 
   const deleteWidget = (id) => {
@@ -239,6 +258,34 @@ const HabitTrackerApp = () => {
     }
   };
 
+  const toggleDashboardHabit = async (categoryId, widgetId, habitId) => {
+    try {
+      const key = `widgets_${categoryId}`;
+      const result = await window.storage.get(key);
+      if (!result) throw new Error('Could not load this category’s widgets.');
+      const categoryWidgets = JSON.parse(result.value);
+      if (!Array.isArray(categoryWidgets)) throw new Error('This category’s widget data is invalid.');
+      const updatedWidgets = categoryWidgets.map(widget => widget.id === widgetId
+        ? {
+          ...widget,
+          data: {
+            ...widget.data,
+            habits: (widget.data?.habits || []).map(habit => habit.id === habitId
+              ? toggleHabitCompletion(habit)
+              : habit)
+          }
+        }
+        : widget);
+      const saved = await window.storage.set(key, JSON.stringify(updatedWidgets));
+      if (!saved) throw new Error('Could not save this habit’s updated status.');
+      return true;
+    } catch (error) {
+      console.error('Dashboard habit update error:', error);
+      alert(error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  };
+
   const renderWidgetCard = (widget, wrapperClass = 'break-inside-avoid mb-4') => (
     <div
       key={widget.id}
@@ -260,6 +307,7 @@ const HabitTrackerApp = () => {
         selectionMode={isSelectingWidgets}
         selected={selectedWidgetIds.includes(widget.id)}
         onToggleSelection={() => toggleWidgetSelection(widget.id)}
+        onUpdate={isSelectingWidgets ? undefined : newData => updateWidget(widget.id, newData)}
         onDragStart={(event, id) => {
           event.dataTransfer.effectAllowed = 'move';
           event.dataTransfer.setData('text/plain', id);
@@ -309,6 +357,7 @@ const HabitTrackerApp = () => {
     setCategories(newCategories);
     setActiveCategory(newCategory.id);
     setIsDashboard(false);
+    setIsLegend(false);
     setIsMajorOverview(newCategoryType === 'major');
     setMajorWidgetsReturnId(null);
     if (newCategoryType === 'subcategory') {
@@ -645,9 +694,11 @@ const HabitTrackerApp = () => {
             categories={categories}
             activeCategory={activeCategory}
             isDashboard={isDashboard}
+            isLegend={isLegend}
             expandedCategories={expandedCategoryIds}
             setExpandedCategories={setExpandedCategoryIds}
             onSelectDashboard={selectDashboard}
+            onSelectLegend={selectLegend}
             onSelectMajor={selectMajorCategory}
             onSelectSubcategory={selectCategoryWidgets}
             addCategory={addCategory}
@@ -665,7 +716,9 @@ const HabitTrackerApp = () => {
 
           {/* Main Content */}
           <div className="flex-1 overflow-hidden flex flex-col">
-            {isDashboard || isMajorOverview ? (
+            {isLegend ? (
+              <LegendWorkspace categories={categories} theme={theme} />
+            ) : isDashboard || isMajorOverview ? (
               <Dashboard
                 categories={categories}
                 scopeCategoryId={isMajorOverview ? activeCategory : null}
@@ -673,6 +726,7 @@ const HabitTrackerApp = () => {
                 onSelectSubcategory={selectCategoryWidgets}
                 onOpenCategoryWidgets={openMajorCategoryWidgets}
                 onToggleTask={toggleDashboardTask}
+                onToggleHabit={toggleDashboardHabit}
                 theme={theme}
               />
             ) : expandedWidget ? (
@@ -836,7 +890,7 @@ const HabitTrackerApp = () => {
               <h1 className="text-2xl font-black">goalflo</h1>
               <div className="flex gap-2">
                 <button
-                  onClick={() => renameCategory(isDashboard ? '' : activeCategory)}
+                  onClick={() => renameCategory(isDashboard || isLegend ? '' : activeCategory)}
                   className={`p-2 rounded-lg border-2 ${theme === 'dark' ? 'border-gray-600 hover:bg-gray-800' : 'border-gray-300 hover:bg-gray-100'}`}
                   aria-label="Edit category"
                 >
@@ -857,8 +911,10 @@ const HabitTrackerApp = () => {
                 activeCategory={activeCategory}
                 activeCategoryDetails={activeCategoryDetails}
                 isDashboard={isDashboard}
+                isLegend={isLegend}
                 isMajorOverview={isMajorOverview}
                 onSelectDashboard={selectDashboard}
+                onSelectLegend={selectLegend}
                 onSelectMajor={selectMajorCategory}
                 onSelectSubcategory={selectCategoryWidgets}
                 onReorderCategories={handleReorderCategories}
@@ -890,7 +946,7 @@ const HabitTrackerApp = () => {
             </div>
           </div>
 
-          <div className={isDashboard || isMajorOverview ? 'h-[calc(100vh-7rem)]' : 'p-4 space-y-4'}>
+          <div className={isDashboard || isMajorOverview || isLegend ? 'h-[calc(100vh-7rem)]' : 'p-4 space-y-4'}>
             {!isDashboard && !isMajorOverview && majorWidgetsReturnId === activeCategory && (
               <button
                 onClick={returnToMajorOverview}
@@ -904,7 +960,9 @@ const HabitTrackerApp = () => {
                 back to {activeCategoryName} overview
               </button>
             )}
-            {isDashboard || isMajorOverview ? (
+            {isLegend ? (
+              <LegendWorkspace categories={categories} theme={theme} />
+            ) : isDashboard || isMajorOverview ? (
               <Dashboard
                 categories={categories}
                 scopeCategoryId={isMajorOverview ? activeCategory : null}
@@ -912,6 +970,7 @@ const HabitTrackerApp = () => {
                 onSelectSubcategory={selectCategoryWidgets}
                 onOpenCategoryWidgets={openMajorCategoryWidgets}
                 onToggleTask={toggleDashboardTask}
+                onToggleHabit={toggleDashboardHabit}
                 theme={theme}
               />
             ) : widgets.length === 0 ? (
