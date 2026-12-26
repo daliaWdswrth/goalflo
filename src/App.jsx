@@ -188,10 +188,18 @@ const HabitTrackerApp = () => {
     return true;
   };
 
-  const deleteWidget = (id) => {
+  const deleteWidget = async (id) => {
+    const widget = widgets.find(w => w.id === id);
+    if (!widget) return;
+    const name = WIDGET_CONFIG[widget.type]?.label || widget.type;
+    if (!confirm(`are you sure you want to delete the ${name} widget?`)) return;
+
     const newWidgets = widgets.filter(w => w.id !== id);
+    if (!await saveWidgets(newWidgets)) {
+      alert('widget could not be deleted because the changes could not be saved.');
+      return;
+    }
     setWidgets(newWidgets);
-    saveWidgets(newWidgets);
     setExpandedWidget(null);
   };
 
