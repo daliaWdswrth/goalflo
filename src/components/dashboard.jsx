@@ -33,13 +33,18 @@ const normalizeActivityDate = (value) => {
 };
 
 const normalizeCalendarDate = (value) => {
+  if (typeof value !== 'string') return null;
   const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
   if (!match) return null;
 
-  const [, year, month, day] = match.map(Number);
-  if (month < 0 || month > 11 || day < 1 || day > 31) return null;
-  const date = new Date(year, month + 1, day, 12);
-  if (date.getDate() !== day || date.getMonth() !== (month + 1) % 12) return null;
+  const [, year, zeroBasedMonth, day] = match.map(Number);
+  if (zeroBasedMonth < 0 || zeroBasedMonth > 11 || day < 1 || day > 31) return null;
+  const date = new Date(year, zeroBasedMonth, day, 12);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== zeroBasedMonth ||
+    date.getDate() !== day
+  ) return null;
   return getLocalDateKey(date);
 };
 
@@ -232,14 +237,13 @@ const getCalendarEvents = (categories, widgetsById, month) => {
         });
       } else if (widget.type === WIDGET_TYPES.CALENDAR) {
         Object.entries(widget.data?.markedDates || {}).forEach(([date, marked]) => {
-          const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(date);
-          if (!match) return;
-          const [, dateYear, zeroBasedMonth, day] = match.map(Number);
-          const dateKey = getLocalDateKey(new Date(dateYear, zeroBasedMonth + 1, day, 12));
+          const dateKey = normalizeCalendarDate(date);
+          if (!dateKey) return;
+          const title = marked?.note || marked?.emoji || 'Calendar note';
           addEvent(category, dateKey, {
             type: 'note',
-            title: marked?.note || marked?.emoji || 'Calendar note',
-            details: marked?.emoji || ''
+            title,
+            details: marked?.emoji && !title.includes(marked.emoji) ? marked.emoji : ''
           });
         });
       } else if (widget.type === WIDGET_TYPES.JOURNAL) {

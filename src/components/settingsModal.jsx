@@ -49,6 +49,15 @@ export const SettingsModal = ({
   // Developer Updates - Edit this section with new updates
   const developerUpdates = [
     {
+      date: "January 1, 2027",
+      version: "v1.7.1",
+      updates: [
+        "Fix dashboard calendar events appearing in the wrong month.",
+        "Remove duplicate emojis from calendar event details.",
+        "Improve dark-mode colors and readability."
+      ]
+    },
+    {
       date: "December 3, 2026",
       version: "v1.7.0",
       updates: [

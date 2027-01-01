@@ -16,16 +16,40 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+.app-shell[data-theme='dark'] {
+  background-color: #0b1220;
+  color: #f1f5f9;
+}
+
+.app-shell[data-theme='dark'] [class~='bg-gray-950'],
+.app-shell[data-theme='dark'] [class*='bg-gray-950/'] {
+  background-color: #111b2d;
+}
+
+.app-shell[data-theme='dark'] [class~='bg-gray-900'],
+.app-shell[data-theme='dark'] [class*='bg-gray-900/'] {
+  background-color: #18243a;
+}
+
+.app-shell[data-theme='dark'] [class~='bg-gray-800'],
+.app-shell[data-theme='dark'] [class*='bg-gray-800/'] {
+  background-color: #22314a;
+}
+
+.app-shell[data-theme='dark'] [class~='bg-gray-700'] {
+  background-color: #344760;
+}
+
 .app-shell[data-theme='dark'] [class~='text-gray-400'] {
-  color: #cbd5e1;
+  color: #d7e2f0;
 }
 
 .app-shell[data-theme='dark'] [class~='text-gray-500'] {
-  color: #d1d5db;
+  color: #bdcbe0;
 }
 
 .app-shell[data-theme='dark'] [class~='text-gray-600'] {
-  color: #e5e7eb;
+  color: #a9bad1;
 }
 
 .app-shell[data-theme='dark'] [class~='text-gray-700'] {
@@ -33,11 +57,11 @@ body {
 }
 
 .app-shell[data-theme='dark'] [class~='border-gray-600'] {
-  border-color: #64748b;
+  border-color: #657b99;
 }
 
 .app-shell[data-theme='dark'] [class~='border-gray-700'] {
-  border-color: #475569;
+  border-color: #4a5d79;
 }
 
 .app-shell[data-theme='dark'] [class~='placeholder:text-gray-400']::placeholder,
