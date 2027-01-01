@@ -48,6 +48,19 @@ const normalizeCalendarDate = (value) => {
   return getLocalDateKey(date);
 };
 
+const normalizeHeatmapCalendarDate = (value) => {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
+  if (!match) return null;
+
+  const [, year, zeroBasedMonth, day] = match.map(Number);
+  if (zeroBasedMonth < 0 || zeroBasedMonth > 11 || day < 1 || day > 31) return null;
+  // Preserve the heatmap's previous calendar-mark date mapping.
+  const date = new Date(year, zeroBasedMonth + 1, day, 12);
+  if (date.getDate() !== day || date.getMonth() !== (zeroBasedMonth + 1) % 12) return null;
+  return getLocalDateKey(date);
+};
+
 const recordActivity = (stats, value, normalize = normalizeActivityDate) => {
   const dateKey = normalize(value);
   if (dateKey) {
@@ -80,7 +93,7 @@ const summarizeWidgets = (widgets) => widgets.reduce((stats, widget) => {
     case WIDGET_TYPES.CALENDAR: {
       const markedDates = widget.data?.markedDates || {};
       stats.markedDays += Object.keys(markedDates).length;
-      Object.keys(markedDates).forEach(date => recordActivity(stats, date, normalizeCalendarDate));
+      Object.keys(markedDates).forEach(date => recordActivity(stats, date, normalizeHeatmapCalendarDate));
       break;
     }
     case WIDGET_TYPES.BOOKMARKS:
